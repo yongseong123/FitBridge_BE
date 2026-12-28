@@ -2,7 +2,7 @@
 
 휴대폰 메모장에 적은 운동 기록을 붙여넣으면, 애매한 표기만 확인하고 주간 운동 통계를 보여주는 웹서비스 **FitBridge**의 백엔드입니다.
 
-> **현재 상태: 구현 전.** 디렉토리 구조와 설계 초안만 있습니다. 아래 기술 스택과 API는 계획이며, 개발하면서 바뀔 수 있습니다.
+> **현재 상태: Gradle 뼈대까지 완료, 파서 구현 전.** API 서버는 실행되지만 아직 제공하는 기능이 없습니다. 아래 기술 스택과 API는 계획이며, 개발하면서 바뀔 수 있습니다.
 
 - 프론트엔드 저장소: [FitBridge_FE](https://github.com/yongseong123/FitBridge_FE)
 
@@ -41,6 +41,16 @@ FitBridge_BE/
 ```
 
 `api`가 `parser`를 사용하며, 반대 방향의 의존은 두지 않습니다.
+
+## 빌드와 테스트
+
+JDK 21이 필요합니다. Gradle은 저장소에 포함된 Wrapper를 사용하므로 따로 설치하지 않아도 됩니다. Windows PowerShell 기준이며, macOS와 Linux에서는 `./gradlew`를 사용합니다.
+
+```powershell
+.\gradlew.bat test            # 전체 테스트
+.\gradlew.bat :parser:test    # 파서 테스트만
+.\gradlew.bat :api:bootRun    # API 서버 실행
+```
 
 ## 메모 변환 흐름
 
