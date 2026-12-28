@@ -23,7 +23,8 @@
 | 테스트 | JUnit 6, AssertJ, MockMvc | A단계 |
 | 저장 | PostgreSQL, Spring Data JPA, Flyway, Testcontainers | B단계 |
 | 인증 | Spring Security, 서버 세션 | B단계 |
-| 운영 | Docker, GitHub Actions, Actuator | 배포 준비 시 |
+| CI | GitHub Actions | A단계 |
+| 운영 | Docker, Actuator | 배포 준비 시 |
 
 ## 디렉토리 구조
 
