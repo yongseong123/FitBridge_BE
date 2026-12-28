@@ -1,0 +1,28 @@
+plugins {
+    id 'org.springframework.boot' version '4.2.1' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+
+    group = 'com.fitbridge'
+    version = '0.0.1-SNAPSHOT'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+    }
+}

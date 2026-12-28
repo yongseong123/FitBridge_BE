@@ -1,0 +1,10 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+// 이 모듈의 main 코드는 Spring에 의존하지 않는다.
+// Spring Boot BOM은 테스트 라이브러리 버전을 api 모듈과 맞추는 데만 쓴다.
+dependencies {
+    testImplementation platform(SpringBootPlugin.BOM_COORDINATES)
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

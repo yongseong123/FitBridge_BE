@@ -1,0 +1,3 @@
+rootProject.name = 'FitBridge_BE'
+
+include 'parser', 'api'
