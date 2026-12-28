@@ -18,9 +18,9 @@
 
 | 영역 | 기술 | 도입 시점 |
 |---|---|---|
-| 언어·빌드 | Java 25, Gradle Wrapper | A단계 |
+| 언어·빌드 | Java 21, Gradle Wrapper | A단계 |
 | API | Spring Boot, Spring MVC, Bean Validation | A단계 |
-| 테스트 | JUnit 5, MockMvc | A단계 |
+| 테스트 | JUnit 6, AssertJ, MockMvc | A단계 |
 | 저장 | PostgreSQL, Spring Data JPA, Flyway, Testcontainers | B단계 |
 | 인증 | Spring Security, 서버 세션 | B단계 |
 | 운영 | Docker, GitHub Actions, Actuator | 배포 준비 시 |
