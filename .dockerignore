@@ -1,0 +1,13 @@
+# 빌드에 필요한 파일만 이미지로 보낸다. 비밀값과 로컬 설정이 들어가는 것도 막는다.
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle.properties
+!gradle
+!parser
+!api
+**/build
+**/bin
+**/application-local.*
+**/.env*
