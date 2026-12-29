@@ -9,5 +9,10 @@ public enum Verdict {
     /** 해석하지 못함 */
     UNPARSED,
     /** 계획·합계·일반 문장이라 실적에서 제외함 */
-    EXCLUDED
+    EXCLUDED;
+
+    /** 확인하거나 고쳐야 기록에 들어가는 줄인지 */
+    public boolean isUnresolved() {
+        return this == REVIEW || this == UNPARSED;
+    }
 }

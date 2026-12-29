@@ -13,4 +13,10 @@ public record Exercise(String name, List<WorkoutSet> sets) {
     public Exercise {
         sets = List.copyOf(sets);
     }
+
+    /** 이름은 메모에서 그대로 가져온 글이라 뺀다. */
+    @Override
+    public String toString() {
+        return "Exercise[name=(생략), sets=" + sets + "]";
+    }
 }

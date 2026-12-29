@@ -1,0 +1,110 @@
+package com.fitbridge.parser;
+
+import com.fitbridge.parser.LineContent.DateHeading;
+import com.fitbridge.parser.LineContent.Entry;
+import com.fitbridge.parser.Token.Label;
+import com.fitbridge.parser.Token.Type;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/** 해석 중인 줄. 앞뒤 줄과 답을 보면서 판정을 바꿔 간다. */
+final class Line {
+
+    final int number;
+    final String text;
+    final LineContent content;
+    /** 이 줄에 적용되는 질문. 이미 답한 질문도 포함한다 */
+    final Set<String> questionKeys = new LinkedHashSet<>();
+
+    LocalDate date;
+    /** 사용자의 답으로 해석을 정했는지 */
+    boolean answered;
+    /** {@link Verdict#READY}일 때만 기록에 들어가는 세트 */
+    List<WorkoutSet> sets = List.of();
+
+    private Entry entry;
+    private LineKind kind = LineKind.DATE;
+    private Verdict verdict = Verdict.READY;
+    private ReasonCode reason;
+    private String pendingKey;
+
+    Line(int number, String text, LineContent content) {
+        this.number = number;
+        this.text = text;
+        this.content = content;
+        if (content instanceof Entry own) {
+            entry = own;
+        } else if (content instanceof DateHeading heading) {
+            entry = heading.entry();
+        }
+    }
+
+    /** 이 줄에 적힌 세트. 없으면 {@code null}. */
+    Entry entry() {
+        return entry;
+    }
+
+    Verdict verdict() {
+        return verdict;
+    }
+
+    /** {@code 12/10}이 날짜가 아니라는 답에 따라 세트로 바꾼다. */
+    void useSlashAnswer(String answer, DateHeading heading) {
+        if (answer.equals(Question.EXCLUDE)) {
+            exclude(LineKind.SET, ReasonCode.EXCLUDED_BY_USER);
+            return;
+        }
+        answered = true;
+        Reading reading = answer.equals("REPS_PER_SET")
+                ? SetReader.read(List.of(reps(heading.month()), new Token(Type.COMMA, Label.NONE, null, ","), reps(heading.day())))
+                : new Reading.Unreadable(ReasonCode.REPS_MISSING);
+        entry = new Entry(null, reading, false, false, Set.of(), null);
+    }
+
+    private static Token reps(int value) {
+        return new Token(Type.NUMBER, Label.REPS, BigDecimal.valueOf(value), String.valueOf(value));
+    }
+
+    void accept(LineKind newKind) {
+        set(newKind, Verdict.READY, null, null);
+    }
+
+    void review(LineKind newKind, QuestionType type, String key) {
+        set(newKind, Verdict.REVIEW, type.reason(), key);
+    }
+
+    /** 종류는 그대로 두고 질문만 연결한다. */
+    void review(QuestionType type, String key) {
+        review(kind, type, key);
+    }
+
+    void reject(LineKind newKind, ReasonCode newReason) {
+        set(newKind, Verdict.UNPARSED, newReason, null);
+    }
+
+    void reject(ReasonCode newReason) {
+        reject(kind, newReason);
+    }
+
+    void exclude(LineKind newKind, ReasonCode newReason) {
+        set(newKind, Verdict.EXCLUDED, newReason, null);
+    }
+
+    void excludeByUser() {
+        exclude(kind, ReasonCode.EXCLUDED_BY_USER);
+    }
+
+    private void set(LineKind newKind, Verdict newVerdict, ReasonCode newReason, String newKey) {
+        kind = newKind;
+        verdict = newVerdict;
+        reason = newReason;
+        pendingKey = newKey;
+    }
+
+    MemoLine toMemoLine() {
+        return new MemoLine(number, text, kind, verdict, reason, pendingKey, date);
+    }
+}
