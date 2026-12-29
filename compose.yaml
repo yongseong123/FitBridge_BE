@@ -1,0 +1,21 @@
+# 로컬 개발용 MySQL. 이 PC에서만 접속할 수 있으며, 아래 비밀번호는 배포에 쓰지 않는다.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: fitbridge
+      MYSQL_USER: fitbridge
+      MYSQL_PASSWORD: fitbridge
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+    ports:
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: mysqladmin ping -h 127.0.0.1 -ufitbridge -pfitbridge
+      interval: 2s
+      timeout: 2s
+      retries: 60
+
+volumes:
+  mysql-data:

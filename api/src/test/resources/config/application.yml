@@ -1,0 +1,3 @@
+fitbridge:
+  jwt:
+    secret: test-only-secret-test-only-secret-1234
