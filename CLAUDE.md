@@ -40,7 +40,7 @@
 
 - `parser`의 main 코드에는 Spring 의존성을 넣지 않는다. `parser/build.gradle`의 Spring Boot BOM은 테스트 라이브러리 버전을 맞추는 용도다.
 - 메모 해석은 `parser`에서만 한다. `api`에서 결과를 다시 해석하거나 보정하지 않는다.
-- 지금은 DB 없이 동작하는 A단계다. DB, 인증, Docker 의존성은 B단계 작업을 요청받았을 때 추가한다. Redis, Kafka, Spring Batch, QueryDSL은 실제로 필요하다는 근거가 생기기 전에는 도입하지 않는다.
+- 지금은 DB 없이 동작하는 A단계다. DB와 인증 의존성은 B단계 작업을, Docker와 배포 설정은 1차 배포 작업을 요청받았을 때 추가한다. Redis, Kafka, Spring Batch, QueryDSL은 실제로 필요하다는 근거가 생기기 전에는 도입하지 않는다.
 - Spring Boot 4를 쓰므로 인터넷의 Boot 3 예제와 다르다.
   - 스타터: `spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`
   - `@WebMvcTest`, `@AutoConfigureMockMvc`: `org.springframework.boot.webmvc.test.autoconfigure` 패키지

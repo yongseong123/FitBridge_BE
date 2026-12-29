@@ -2,7 +2,7 @@
 
 휴대폰 메모장에 적은 운동 기록을 붙여넣으면, 애매한 표기만 확인하고 주간 운동 통계를 보여주는 웹서비스 **FitBridge**의 백엔드입니다.
 
-> **현재 상태: Gradle 뼈대까지 완료, 파서 구현 전.** API 서버는 실행되지만 아직 제공하는 기능이 없습니다. 아래 기술 스택과 API는 계획이며, 개발하면서 바뀔 수 있습니다.
+> **현재 상태: Gradle 뼈대까지 완료, 파서 구현 전.** API 서버는 실행되지만 아직 제공하는 기능이 없습니다. 기술 스택과 배포 구성은 확정했고, API는 초안이라 개발하면서 바뀔 수 있습니다.
 
 - 프론트엔드 저장소: [FitBridge_FE](https://github.com/yongseong123/FitBridge_FE)
 
@@ -14,17 +14,55 @@
 - **해석 규칙은 한 곳에만 둔다.** 기준 구현은 이 저장소의 `parser` 모듈이며, 프론트엔드에서 따로 해석하지 않습니다.
 - **메모 원문을 남기지 않는다.** 기본 설정에서 원문을 영구 저장하거나 요청 로그에 기록하지 않습니다.
 
-## 기술 스택 (계획)
+## 기술 스택
+
+2026-12-29에 확정했습니다. 실무에서 널리 쓰이는지, 월 10달러 이하로 운영할 수 있는지, 서버 구성부터 자동 배포와 모니터링까지 직접 해볼 수 있는지를 기준으로 골랐습니다. 많은 사용자를 감당하는 확장성은 기준에 넣지 않았습니다.
 
 | 영역 | 기술 | 도입 시점 |
 |---|---|---|
-| 언어·빌드 | Java 21, Gradle Wrapper | A단계 |
-| API | Spring Boot, Spring MVC, Bean Validation | A단계 |
-| 테스트 | JUnit 6, AssertJ, MockMvc | A단계 |
-| 저장 | PostgreSQL, Spring Data JPA, Flyway, Testcontainers | B단계 |
-| 인증 | Spring Security, 서버 세션 | B단계 |
-| CI | GitHub Actions | A단계 |
-| 운영 | Docker, Actuator | 배포 준비 시 |
+| 언어·빌드 | Java 21, Gradle Wrapper | 적용됨 |
+| API | Spring Boot 4.2, Spring MVC, Bean Validation | 적용됨 |
+| 테스트 | JUnit 6, AssertJ, MockMvc | 적용됨 |
+| API 문서 | springdoc-openapi (Swagger UI) | A단계 |
+| 저장 | PostgreSQL 18, Spring Data JPA, Flyway | B단계 |
+| DB 통합 테스트 | Testcontainers | B단계 |
+| 인증 | Spring Security, Google 로그인(OAuth2), 서버 세션(Spring Session JDBC) | B단계 |
+| CI/CD | GitHub Actions, GitHub Container Registry | CI 적용됨, 배포는 1차 배포 |
+| 서버 | AWS EC2 `t4g.small`(서울), Docker Compose, Nginx, Let's Encrypt | 1차 배포 |
+| 모니터링 | Actuator, Micrometer, Grafana Cloud | 1차 배포 |
+
+프론트엔드 스택은 [FitBridge_FE](https://github.com/yongseong123/FitBridge_FE#기술-스택)에 있습니다.
+
+## 배포 구성 (계획)
+
+```mermaid
+flowchart LR
+  user[휴대폰 브라우저] --> cf[CloudFront]
+  cf -->|화면| web[(S3)]
+  cf -->|"/api/*"| nginx
+  subgraph ec2[EC2 · Docker Compose]
+    nginx[Nginx · HTTPS] --> api[Spring Boot API]
+    api --> db[(PostgreSQL)]
+  end
+  api -.->|지표| grafana[Grafana Cloud]
+  db -.->|매일 백업| backup[(S3)]
+  actions[GitHub Actions] -->|이미지| ghcr[GHCR]
+  actions -->|배포 명령| ec2
+  ghcr --> ec2
+```
+
+- **화면과 API를 같은 도메인으로 제공합니다.** 로그인 쿠키를 그대로 쓸 수 있고 CORS 설정이 필요 없습니다.
+- **세션을 PostgreSQL에 저장합니다.** 다시 배포해도 로그인이 풀리지 않으며, Redis를 따로 두지 않습니다.
+- **AWS 접근 키를 저장하지 않고 SSH 포트를 열지 않습니다.** GitHub Actions는 OIDC로 임시 권한을 받고, 배포 명령은 AWS Systems Manager로 보냅니다.
+- **외부 모니터링에는 지표만 보냅니다.** 메모 원문은 로그와 지표 어디에도 남기지 않습니다.
+
+배포 순서:
+
+- [ ] **1차 배포** (A단계 완료 후) — 도메인, HTTPS, 화면과 API 자동 배포, 모니터링과 비용 알림
+- [ ] **2차 배포** (B단계) — PostgreSQL, S3 백업과 복구 연습, Google 로그인
+- [ ] **배포 개선** (2차 배포 후) — Terraform으로 인프라 코드화, 무중단 배포
+
+Redis, Kafka, Spring Batch, QueryDSL, Kubernetes는 필요하다는 근거가 생기기 전에는 도입하지 않습니다.
 
 ## 디렉토리 구조
 
