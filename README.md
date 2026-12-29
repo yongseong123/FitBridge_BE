@@ -2,7 +2,7 @@
 
 휴대폰 메모장에 적은 운동 기록을 붙여넣으면, 애매한 표기만 확인하고 주간 운동 통계를 보여주는 웹서비스 **FitBridge**의 백엔드입니다.
 
-> **현재 상태: Gradle 뼈대까지 완료, 파서 구현 전.** API 서버는 실행되지만 아직 제공하는 기능이 없습니다. 기술 스택과 배포 구성은 확정했고, API는 초안이라 개발하면서 바뀔 수 있습니다.
+> **현재 상태: 기술 스택과 개발 환경 구성 완료, 파서 구현 전.** API 서버와 MySQL이 함께 실행되고 테이블이 만들어지지만, 아직 제공하는 기능이 없습니다. API는 초안이라 개발하면서 바뀔 수 있습니다.
 
 - 프론트엔드 저장소: [FitBridge_FE](https://github.com/yongseong123/FitBridge_FE)
 
@@ -16,20 +16,20 @@
 
 ## 기술 스택
 
-2026-12-29에 확정했습니다. 실무에서 널리 쓰이는지, 월 10달러 이하로 운영할 수 있는지, 서버 구성부터 자동 배포와 모니터링까지 직접 해볼 수 있는지를 기준으로 골랐습니다. 많은 사용자를 감당하는 확장성은 기준에 넣지 않았습니다.
+2026-12-29에 프론트엔드와 함께 확정했습니다. 모두 무료로 쓸 수 있습니다.
 
-| 영역 | 기술 | 도입 시점 |
+| 영역 | 기술 | 상태 |
 |---|---|---|
 | 언어·빌드 | Java 21, Gradle Wrapper | 적용됨 |
 | API | Spring Boot 4.2, Spring MVC, Bean Validation | 적용됨 |
-| 테스트 | JUnit 6, AssertJ, MockMvc | 적용됨 |
-| API 문서 | springdoc-openapi (Swagger UI) | A단계 |
-| 저장 | PostgreSQL 18, Spring Data JPA, Flyway | B단계 |
-| DB 통합 테스트 | Testcontainers | B단계 |
-| 인증 | Spring Security, Google 로그인(OAuth2), 서버 세션(Spring Session JDBC) | B단계 |
-| CI/CD | GitHub Actions, GitHub Container Registry | CI 적용됨, 배포는 1차 배포 |
-| 서버 | AWS EC2 `t4g.small`(서울), Docker Compose, Nginx, Let's Encrypt | 1차 배포 |
-| 모니터링 | Actuator, Micrometer, Grafana Cloud | 1차 배포 |
+| API 문서 | springdoc-openapi (Swagger UI) | 적용됨 |
+| 저장 | MySQL 8.4, Spring Data JPA, Flyway | 연결과 테이블 적용됨, 저장 기능은 B단계 |
+| 로그인 | Spring Security, JWT, Google 로그인(OAuth2) | JWT 검증 적용됨, Google 로그인은 B단계 |
+| 테스트 | JUnit 6, AssertJ, MockMvc, Testcontainers | 적용됨 |
+| 실행 환경 | Docker, Docker Compose | 적용됨 |
+| 상태 확인 | Spring Boot Actuator | 적용됨 |
+| CI | GitHub Actions | 적용됨 |
+| 배포 | Railway (API, MySQL), Vercel (화면) | 1차 배포 |
 
 프론트엔드 스택은 [FitBridge_FE](https://github.com/yongseong123/FitBridge_FE#기술-스택)에 있습니다.
 
@@ -37,37 +37,39 @@
 
 ```mermaid
 flowchart LR
-  user[휴대폰 브라우저] --> cf[CloudFront]
-  cf -->|화면| web[(S3)]
-  cf -->|"/api/*"| nginx
-  subgraph ec2[EC2 · Docker Compose]
-    nginx[Nginx · HTTPS] --> api[Spring Boot API]
-    api --> db[(PostgreSQL)]
+  user[휴대폰 브라우저] --> web[Vercel · 화면]
+  web -->|"/api/*"| api
+  subgraph railway[Railway]
+    api[Spring Boot API] -->|내부 네트워크| db[(MySQL)]
   end
-  api -.->|지표| grafana[Grafana Cloud]
-  db -.->|매일 백업| backup[(S3)]
-  actions[GitHub Actions] -->|이미지| ghcr[GHCR]
-  actions -->|배포 명령| ec2
-  ghcr --> ec2
+  github[GitHub main 푸시] -.->|자동 배포| web
+  github -.->|자동 배포| api
 ```
 
-- **화면과 API를 같은 도메인으로 제공합니다.** 로그인 쿠키를 그대로 쓸 수 있고 CORS 설정이 필요 없습니다.
-- **세션을 PostgreSQL에 저장합니다.** 다시 배포해도 로그인이 풀리지 않으며, Redis를 따로 두지 않습니다.
-- **AWS 접근 키를 저장하지 않고 SSH 포트를 열지 않습니다.** GitHub Actions는 OIDC로 임시 권한을 받고, 배포 명령은 AWS Systems Manager로 보냅니다.
-- **외부 모니터링에는 지표만 보냅니다.** 메모 원문은 로그와 지표 어디에도 남기지 않습니다.
+- **화면과 API를 같은 도메인으로 제공합니다.** `/api/*` 요청은 Vercel이 API로 전달합니다. 로그인 쿠키를 그대로 쓸 수 있고 CORS 설정이 필요 없습니다.
+- **DB는 인터넷에 공개하지 않습니다.** API와 MySQL을 같은 Railway 프로젝트에 두고 내부 네트워크로만 연결합니다.
+- **로그인 정보를 서버 메모리에 두지 않습니다.** 접근 토큰(JWT)은 15분만 쓰고, 갱신 토큰은 `HttpOnly` 쿠키로 보내며 DB에는 해시만 저장합니다. 서버가 다시 시작돼도 로그인이 유지됩니다.
+- **무료 플랜의 한도 안에서 운영합니다.** API와 DB의 메모리는 0.5GB씩이고, 한동안 요청이 없으면 꺼졌다가 다음 요청 때 다시 켜집니다. 그때는 첫 응답이 늦습니다.
 
-배포 순서:
+API를 배포할 때는 다음 환경 변수를 넣습니다.
 
-- [ ] **1차 배포** (A단계 완료 후) — 도메인, HTTPS, 화면과 API 자동 배포, 모니터링과 비용 알림
-- [ ] **2차 배포** (B단계) — PostgreSQL, S3 백업과 복구 연습, Google 로그인
-- [ ] **배포 개선** (2차 배포 후) — Terraform으로 인프라 코드화, 무중단 배포
+| 이름 | 값 |
+|---|---|
+| `SPRING_DATASOURCE_URL` | `jdbc:mysql://호스트:포트/DB이름` |
+| `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | MySQL 계정 |
+| `JWT_SECRET` | 32바이트 이상의 임의 문자열. 없으면 서버가 시작되지 않음 |
 
-Redis, Kafka, Spring Batch, QueryDSL, Kubernetes는 필요하다는 근거가 생기기 전에는 도입하지 않습니다.
+### 배포 순서
+
+- [ ] **미리 올려 보기** (로그인을 만들기 전) — 지금의 뼈대를 배포해 메모리와 첫 응답 시간 확인
+- [ ] **1차 배포** — Google 로그인, 메모 해석, 저장과 조회, 주간·월간 통계, 계정 삭제까지 배포된 주소에서 확인
 
 ## 디렉토리 구조
 
 ```text
 FitBridge_BE/
+├─ compose.yaml             로컬 개발용 MySQL
+├─ Dockerfile               배포용 API 이미지
 ├─ parser/                  메모 변환 규칙 (Spring에 의존하지 않는 Java 모듈)
 │  └─ src/
 │     ├─ main/java/com/fitbridge/parser/
@@ -76,6 +78,7 @@ FitBridge_BE/
    └─ src/
       ├─ main/java/com/fitbridge/api/
       ├─ main/resources/
+      │  └─ db/migration/   테이블을 만들고 바꾸는 SQL (Flyway)
       └─ test/java/com/fitbridge/api/
 ```
 
@@ -83,13 +86,16 @@ FitBridge_BE/
 
 ## 빌드와 테스트
 
-JDK 21이 필요합니다. Gradle은 저장소에 포함된 Wrapper를 사용하므로 따로 설치하지 않아도 됩니다. Windows PowerShell 기준이며, macOS와 Linux에서는 `./gradlew`를 사용합니다.
+JDK 21과 Docker가 필요합니다. Gradle은 저장소에 포함된 Wrapper를 사용하고 MySQL은 Docker로 실행하므로 따로 설치하지 않아도 됩니다. Windows PowerShell 기준이며, macOS와 Linux에서는 `./gradlew`를 사용합니다.
 
 ```powershell
-.\gradlew.bat test            # 전체 테스트
-.\gradlew.bat :parser:test    # 파서 테스트만
-.\gradlew.bat :api:bootRun    # API 서버 실행
+.\gradlew.bat test            # 전체 테스트. 테스트용 MySQL을 잠깐 띄웁니다
+.\gradlew.bat :parser:test    # 파서 테스트만. Docker가 없어도 됩니다
+.\gradlew.bat :api:bootRun    # API 서버 실행. MySQL도 함께 켜고 끕니다
+docker compose down -v        # 로컬 DB를 지우고 처음부터 다시 만들기
 ```
+
+서버를 실행하면 API 문서는 `http://localhost:8080/swagger-ui.html`, 상태 확인은 `http://localhost:8080/actuator/health`에서 볼 수 있습니다.
 
 ## 메모 변환 흐름
 
@@ -136,8 +142,9 @@ JDK 21이 필요합니다. Gradle은 저장소에 포함된 Wrapper를 사용하
 
 ## 개발 단계
 
-- [ ] **A. 변환 시제품** — 붙여넣기, 날짜·종목 분리, 원문 대조, 후보 선택, 주간 요약 (DB 없음)
-- [ ] **B. 첫 사용자용 버전** — TXT·MD 파일, 개인 규칙, 승인 저장, 재가져오기, 주간·월간 통계, CSV
+- [x] **준비** — 저장소, 기술 스택, MySQL과 테이블, JWT 검증, 자동 테스트, 배포용 이미지
+- [ ] **A. 변환 시제품** — 붙여넣기, 날짜·종목 분리, 원문 대조, 후보 선택, 주간 요약 (저장하지 않음)
+- [ ] **B. 첫 사용자용 버전** — Google 로그인, TXT·MD 파일, 개인 규칙, 승인 저장, 재가져오기, 주간·월간 통계, CSV
 - [ ] **C. 편의 기능** — Android 공유, iPhone 단축어, 수요가 확인된 외부 형식
 - [ ] **D. 확장 후보** — 상세 통계, 결산 이미지, OCR, 선택적 AI 보조
 

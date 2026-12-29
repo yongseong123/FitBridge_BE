@@ -16,8 +16,10 @@
 ./gradlew build                               # 작업을 마치기 전 확인. CI와 같은 명령
 ./gradlew :parser:test                        # 모듈 하나
 ./gradlew :parser:test --tests "*클래스이름"    # 테스트 클래스 하나
-./gradlew :api:bootRun                        # API 서버 실행
+./gradlew :api:bootRun                        # API 서버 실행. compose.yaml의 MySQL을 함께 켜고 끈다
 ```
+
+- `build`와 `api` 테스트, `bootRun`에는 Docker가 켜져 있어야 한다. `parser` 테스트는 Docker 없이 돈다. Docker를 켰다면 작업을 마친 뒤 끈다.
 
 - 테스트가 실패하면 콘솔에는 예외 이름만 나온다. 메시지와 비교 값은 `<모듈>/build/test-results/test/*.xml`에 있다.
 - Gradle을 같은 폴더에서 동시에 두 번 실행하지 않는다. 출력 폴더가 겹쳐 `Could not pack tree` 오류로 실패한 적이 있다. 모듈 병렬 실행은 이미 켜져 있다.
@@ -47,12 +49,22 @@
 
 - `parser`의 main 코드에는 Spring 의존성을 넣지 않는다. `parser/build.gradle`의 Spring Boot BOM은 테스트 라이브러리 버전을 맞추는 용도다.
 - 메모 해석은 `parser`에서만 한다. `api`에서 결과를 다시 해석하거나 보정하지 않는다.
-- 지금은 DB 없이 동작하는 A단계다. DB와 인증 의존성은 B단계 작업을, Docker와 배포 설정은 1차 배포 작업을 요청받았을 때 추가한다. Redis, Kafka, Spring Batch, QueryDSL은 실제로 필요하다는 근거가 생기기 전에는 도입하지 않는다.
+- 기술 스택은 README 표대로 확정했다. 표에 없는 기술(Redis, Kafka, Spring Batch, QueryDSL, Lombok 등)은 실제로 필요하다는 근거가 생기기 전에는 도입하지 않는다. 유료 서비스는 쓰지 않는다.
+- A단계 기능은 DB에 아무것도 저장하지 않는다.
 - Spring Boot 4를 쓰므로 인터넷의 Boot 3 예제와 다르다.
-  - 스타터: `spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`
+  - 스타터: `spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`, `spring-boot-starter-flyway`, `spring-boot-starter-security-oauth2-client`, `spring-boot-starter-security-oauth2-resource-server`
+  - Testcontainers 2: `testcontainers-mysql` 라이브러리의 `org.testcontainers.mysql.MySQLContainer`
   - `@WebMvcTest`, `@AutoConfigureMockMvc`: `org.springframework.boot.webmvc.test.autoconfigure` 패키지
   - 가짜 빈: `@MockBean`은 없다. `@MockitoBean`을 쓴다.
   - JSON: Jackson 3의 `tools.jackson` 패키지. 애너테이션만 `com.fasterxml.jackson.annotation`이다.
+
+## DB와 로그인
+
+- 테이블은 Flyway로만 바꾼다. 첫 배포 전에는 V1을 고쳐도 되고, 고친 뒤 `docker compose down -v`로 로컬 DB를 새로 만든다. 배포한 뒤에는 새 번호의 파일을 추가한다.
+- DB를 쓰는 테스트는 `@IntegrationTest`로 실제 MySQL에서 돌린다. H2 같은 메모리 DB로 대신하지 않는다.
+- MySQL 버전은 `compose.yaml`, `load-test/compose.yaml`, `IntegrationTest`에서 같게 둔다.
+- 사용자 데이터는 항상 로그인한 사용자의 `user_id` 조건을 넣어 조회한다. `id`만으로 찾는 메서드를 만들지 않는다.
+- 토큰과 `JWT_SECRET`을 로그, URL, 예외 메시지에 남기지 않는다. `JWT_SECRET`에 기본값을 두지 않는다.
 
 ## 파서 규칙
 
