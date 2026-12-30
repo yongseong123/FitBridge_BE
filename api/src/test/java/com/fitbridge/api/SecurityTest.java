@@ -109,7 +109,7 @@ class SecurityTest extends ApiTest {
                 }
             }
         }
-        assertThat(checked).hasSize(2);
+        assertThat(checked).hasSize(6);
     }
 
     private ResultActions withToken(String token) throws Exception {
