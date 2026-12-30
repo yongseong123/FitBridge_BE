@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.fitbridge.api.IntegrationTest;
@@ -66,7 +67,7 @@ class PreviewTest {
                               "reason": { "code": "REST", "message": "휴식 시간은 운동 기록에 넣지 않습니다." }, "questionKey": null }
                           ]}],
                           "sessions": [{ "sessionKey": "memo-1:1", "date": "2026-12-23", "sequence": 1, "exercises": [
-                            { "name": "랫풀다운", "sets": [
+                            { "documentId": "memo-1", "name": "랫풀다운", "standardName": "랫풀다운", "sets": [
                               { "lineNumber": 2, "outcome": "SUCCESS", "reps": 12, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "EXPLICIT" },
                               { "lineNumber": 2, "outcome": "SUCCESS", "reps": 10, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" },
                               { "lineNumber": 2, "outcome": "SUCCESS", "reps": 8, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" }
@@ -80,13 +81,16 @@ class PreviewTest {
                               { "value": "WEIGHT_PER_SET", "label": "세트별 중량" },
                               { "value": "EXCLUDE", "label": "기록하지 않음" }
                             ],
-                            "selected": null
+                            "selected": null,
+                            "selectedByRule": false,
+                            "rule": { "ruleType": "SLASH_MEANING", "scopeKey": "N(/N)+" }
                           }],
                           "weeks": [{
                             "start": "2026-12-21", "end": "2026-12-27",
                             "totals": { "workoutDays": 1, "successfulSets": 3, "successfulReps": 30, "failedAttempts": 0, "volumeKg": 1350.0, "warmupSets": 0 },
                             "exclusions": { "setsWithoutVolume": 0, "unknownOutcomeSets": 0, "unresolvedLines": 1 }
                           }],
+                          "changes": [],
                           "unassignedLineCount": 0
                         }
                         """, JsonCompareMode.STRICT));
@@ -120,7 +124,14 @@ class PreviewTest {
                 Arguments.of("본문 없음", "", 400, "MALFORMED_REQUEST", null),
                 Arguments.of("날짜 형식 오류", request("\"" + SECRET + "\"", memo, ""), 400, "MALFORMED_REQUEST", null),
                 Arguments.of("필수값 누락", "{}", 400, "VALIDATION_FAILED", null),
-                Arguments.of("메모 여러 개", request("\"2026-12-29\"", memo + "," + memo, ""), 400, "VALIDATION_FAILED", "documents"),
+                Arguments.of("같은 구분값", request("\"2026-12-29\"", memo + "," + memo, ""), 400, "VALIDATION_FAILED", "documents"),
+                Arguments.of("메모 11개", request("\"2026-12-29\"", String.join(",", IntStream.range(0, 11)
+                                .mapToObj(i -> memo.replace("memo-1", "memo-" + i)).toList()), ""),
+                        400, "VALIDATION_FAILED", "documents"),
+                Arguments.of("합쳐서 긴 메모", request("\"2026-12-29\"", memo.replace(SECRET, SECRET.repeat(25_001)) + ","
+                                + memo.replace("memo-1", "memo-2").replace(SECRET, SECRET.repeat(25_001)), ""),
+                        400, "VALIDATION_FAILED", "documents"),
+                Arguments.of("지원하지 않는 연도", request("\"0001-01-01\"", memo, ""), 400, "VALIDATION_FAILED", null),
                 Arguments.of("비어 있는 메모", request("\"2026-12-29\"", "{ \"documentId\": \"memo-1\", \"content\": \" \" }", ""),
                         400, "VALIDATION_FAILED", "documents[0].content"),
                 Arguments.of("null 메모", request("\"2026-12-29\"", "null", ""), 400, "VALIDATION_FAILED", "documents[0]"),
@@ -172,6 +183,32 @@ class PreviewTest {
     }
 
     @Test
+    @DisplayName("메모를 여러 개 보내면 형태가 같은 질문을 한 번만 하고, 메모별로 줄을 나눠 돌려준다")
+    void previewsMultipleMemos() throws Exception {
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
+                        { "referenceDate": "2026-12-29", "answers": [], "documents": [
+                          { "documentId": "a", "content": "2026-12-21\\n풀업 7/6/5" },
+                          { "documentId": "b", "content": "2026-12-22\\n딥스 10/8" } ] }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[1].documentId").value("b"))
+                .andExpect(jsonPath("$.documents[1].lines[1].text").value("딥스 10/8"))
+                .andExpect(jsonPath("$.questions.length()").value(1))
+                .andExpect(jsonPath("$.questions[0].lines[1].documentId").value("b"));
+    }
+
+    @Test
+    @DisplayName("이모지가 반쪽만 남은 메모도 오류 없이 해석한다")
+    void acceptsBrokenEmoji() throws Exception {
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
+                        { "referenceDate": "2026-12-29", "answers": [],
+                          "documents": [{ "documentId": "memo-1", "content": "2026-12-21\\n벤치 60kg 10회 \\ud83d" }] }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].lines.length()").value(2));
+    }
+
+    @Test
     @DisplayName("지원하지 않는 형식과 요청 방법도 같은 오류 형식으로 응답한다")
     void rejectsUnsupportedMediaType() throws Exception {
         mvc.perform(post(PATH).contentType(MediaType.TEXT_PLAIN).content(SECRET))
@@ -188,6 +225,12 @@ class PreviewTest {
                 .andExpect(jsonPath("$.components.schemas.SetItem.properties.reps.type")
                         .value(containsInAnyOrder("integer", "null")))
                 .andExpect(jsonPath("$.components.schemas.SetItem.properties.weight.anyOf.length()").value(2))
+                .andExpect(jsonPath("$.components.securitySchemes.bearer.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/workouts/export'].get.responses.200.content['text/csv;charset=UTF-8'].schema.format").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/workouts/export'].get.responses.200.content['text/csv;charset=UTF-8'].schema.type").value("string"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses.204").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].delete.responses.200").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.LoginUser").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.ParsedDocument.properties.lines").exists());
     }
 
