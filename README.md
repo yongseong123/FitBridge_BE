@@ -69,7 +69,7 @@ flowchart TB
   account --> db
 ```
 
-통계는 저장 전 미리보기와 저장 후 조회가 같은 계산 코드(`WorkoutSummary`)를 쓰므로 두 값이 어긋나지 않습니다.
+통계는 저장 전 미리보기와 저장 후 조회가 같은 계산 코드(`WorkoutSummary`)를 쓰므로 두 값이 어긋나지 않습니다. 부위는 종목 사전에 적어 둔 주로 쓰는 부위 하나로 세고, 사전에 없는 종목은 짐작하지 않고 따로 모아 알립니다.
 
 ### 메모가 기록이 되기까지
 
@@ -289,8 +289,8 @@ erDiagram
 | `DELETE /api/v1/imports/{id}` | 가져오기를 취소하고 이전 기록으로 되돌리기 |
 | `GET /api/v1/workouts?from=&to=` | 저장한 기록 조회 (최대 366일) |
 | `GET /api/v1/workouts/export?from=&to=` | 저장한 기록을 CSV로 내보내기 (최대 366일) |
-| `GET /api/v1/reports/weekly?start=2026-12-21` | 시작일부터 7일간의 통계 |
-| `GET /api/v1/reports/monthly?month=2026-12` | 한 달 통계 |
+| `GET /api/v1/reports/weekly?start=2026-12-21` | 시작일부터 7일간의 통계. 날짜, 부위, 종목, 한 세트의 횟수별 합계와 최근 8주의 추이 |
+| `GET /api/v1/reports/monthly?month=2026-12` | 한 달 통계. 위와 같은 합계에 최근 6개월의 추이, 지난달과 견줄 누적 합계, 자주 한 종목의 최고 중량을 더함 |
 | `GET·POST /api/v1/rules`, `PUT·DELETE /api/v1/rules/{id}` | 개인 규칙과 종목 별칭 |
 | `GET /api/v1/auth/login/google` | Google 로그인 시작 |
 | `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` | 갱신 토큰 쿠키로 접근 토큰 받기, 로그아웃 |
