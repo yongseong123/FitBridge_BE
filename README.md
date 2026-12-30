@@ -279,7 +279,7 @@ erDiagram
 
 ## API
 
-요청과 응답 형식은 서버를 실행한 뒤 Swagger UI에서 볼 수 있습니다. 미리보기와 로그인 주소를 뺀 모든 요청에는 `Authorization: Bearer 접근토큰` 헤더가 필요합니다.
+요청과 응답 형식은 로컬에서 서버를 실행한 뒤 Swagger UI에서 볼 수 있습니다. 미리보기와 로그인 주소를 뺀 모든 요청에는 `Authorization: Bearer 접근토큰` 헤더가 필요합니다.
 
 | 요청 | 동작 |
 |---|---|
@@ -340,7 +340,7 @@ JDK 21과 Docker가 필요합니다. Gradle은 저장소에 포함된 Wrapper를
 docker compose down -v        # 로컬 DB를 지우고 처음부터 다시 만들기
 ```
 
-서버를 실행하면 API 문서는 `http://localhost:8080/swagger-ui.html`, 상태 확인은 `http://localhost:8080/actuator/health`에서 볼 수 있습니다.
+서버를 실행하면 API 문서는 `http://localhost:8080/swagger-ui.html`, 상태 확인은 `http://localhost:8080/actuator/health`에서 볼 수 있습니다. API 문서는 `bootRun`으로 실행할 때만 열리고 배포한 서버에서는 닫혀 있습니다.
 
 | 테스트 | 확인하는 것 |
 |---|---|

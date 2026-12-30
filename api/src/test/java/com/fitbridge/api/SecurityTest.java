@@ -48,11 +48,17 @@ class SecurityTest extends ApiTest {
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mappings;
 
+    @Test
+    @DisplayName("상태 확인은 로그인하지 않아도 열린다")
+    void healthIsPublic() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"/actuator/health", "/v3/api-docs", "/swagger-ui/index.html"})
-    @DisplayName("상태 확인과 API 문서는 로그인하지 않아도 열린다")
-    void publicPaths(String path) throws Exception {
-        mvc.perform(get(path)).andExpect(status().isOk());
+    @ValueSource(strings = {"/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config", "/swagger-ui.html", "/swagger-ui/index.html"})
+    @DisplayName("API 문서는 따로 켜지 않으면 로그인해도 볼 수 없다")
+    void apiDocsAreClosed(String path) throws Exception {
+        call(newUser(), get(path)).andExpect(status().isNotFound());
     }
 
     @Test
