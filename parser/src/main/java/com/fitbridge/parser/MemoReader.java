@@ -10,16 +10,13 @@ import com.fitbridge.parser.LineContent.Unreadable;
 import com.fitbridge.parser.Question.Choice;
 import com.fitbridge.parser.Reading.Ambiguous;
 import com.fitbridge.parser.Reading.Sets;
-import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.IntStream;
 
 /**
  * 메모 한 개를 해석하는 동안의 상태. 줄을 날짜와 종목으로 묶고, 답하지 않은 질문이 있는 줄은 기록에서 뺀다.
@@ -28,20 +25,15 @@ import java.util.stream.IntStream;
  */
 final class MemoReader {
 
-    private static final int YEAR_CHOICES = 5;
-
     /** {@code 12/10}이 날짜인지 세트인지 묻는 질문 */
     static final String DATE_OR_VALUES = "SLASH_MEANING:M/D";
 
     private final Memo memo;
-    private final LocalDate referenceDate;
     private final Questions questions;
     private final List<Line> lines = new ArrayList<>();
-    private final List<Section> sections = new ArrayList<>();
 
-    private MemoReader(Memo memo, LocalDate referenceDate, Questions questions) {
+    private MemoReader(Memo memo, Questions questions) {
         this.memo = memo;
-        this.referenceDate = referenceDate;
         this.questions = questions;
     }
 
@@ -51,11 +43,10 @@ final class MemoReader {
         List<Section> sections = new ArrayList<>();
         int sets = 0;
         for (Memo memo : memos) {
-            MemoReader reader = new MemoReader(memo, referenceDate, questions);
+            MemoReader reader = new MemoReader(memo, questions);
             sets = reader.readLines(sets);
-            reader.resolve();
             lines.addAll(reader.lines);
-            sections.addAll(reader.sections);
+            sections.addAll(reader.resolve(referenceDate));
         }
         findSameDay(sections, questions);
         sections.forEach(section -> section.applyDate(questions));
@@ -63,8 +54,8 @@ final class MemoReader {
                 sessions(sections, rules), lines.stream().map(Line::toMemoLine).toList(), questions.inLineOrder(lines));
     }
 
-    private void resolve() {
-        splitByDate();
+    private List<Section> resolve(LocalDate referenceDate) {
+        List<Section> sections = new DateSplitter(memo.id(), referenceDate, questions).split(lines);
         for (Section section : sections) {
             splitByExercise(section);
             for (ExerciseGroup group : section.groups) {
@@ -72,6 +63,7 @@ final class MemoReader {
             }
             section.checkTotals(questions);
         }
+        return sections;
     }
 
     /**
@@ -107,126 +99,6 @@ final class MemoReader {
             case Ambiguous ambiguous -> ambiguous.options().values().stream().mapToInt(MemoReader::countSets).max().orElse(0);
             default -> 0;
         };
-    }
-
-    // ---- 날짜로 나누기
-
-    private void splitByDate() {
-        Section current = new Section(memo.id(), null, null, Section.State.NO_DATE);
-        sections.add(current);
-        LocalDate previous = null;
-        String yearKey = null;
-        for (Line line : lines) {
-            if (!(line.content instanceof DateHeading heading)) {
-                current.lines.add(line);
-                continue;
-            }
-            DateHeading.Form form = heading.form();
-            if (form == DateHeading.Form.BARE_SLASH) {
-                form = DateHeading.Form.WITHOUT_YEAR;
-                if (current.header != null && current.hasExercise()) {
-                    String answer = questions.ask(line, DATE_OR_VALUES, QuestionType.SLASH_MEANING,
-                            heading.month() + "/" + heading.day(), slashDateChoices());
-                    if (answer == null) {
-                        current = new Section(memo.id(), line, null, Section.State.PENDING);
-                        current.dateKeys.add(DATE_OR_VALUES);
-                        sections.add(current);
-                        continue;
-                    }
-                    if (!answer.equals("DATE")) {
-                        line.useSlashAnswer(answer, heading);
-                        current.lines.add(line);
-                        continue;
-                    }
-                }
-            }
-            if (form == DateHeading.Form.DAY_LABEL && !current.hasExercise()) {
-                line.exclude(LineKind.NOTE, ReasonCode.NOTE);
-                current.lines.add(line);
-                continue;
-            }
-
-            LocalDate date = null;
-            Section.State state = Section.State.NO_DATE;
-            boolean dependsOnYear = false;
-            if (form == DateHeading.Form.FULL) {
-                date = heading.date();
-                yearKey = null;
-            } else if (form == DateHeading.Form.WITHOUT_YEAR) {
-                if (previous == null) {
-                    yearKey = "MISSING_YEAR:" + memo.id();
-                    String answer = questions.ask(line, yearKey, QuestionType.MISSING_YEAR,
-                            heading.month() + "월 " + heading.day() + "일", yearChoices());
-                    if (Question.EXCLUDE.equals(answer)) {
-                        state = Section.State.EXCLUDED;
-                    } else if (answer == null) {
-                        state = Section.State.PENDING;
-                    } else {
-                        date = dateOrNull(Integer.parseInt(answer), heading.month(), heading.day());
-                    }
-                } else {
-                    date = nearest(previous, heading.month(), heading.day());
-                }
-                dependsOnYear = yearKey != null;
-            }
-            if (date != null) {
-                state = Section.State.DATED;
-                previous = date;
-            }
-            current = new Section(memo.id(), line, date, state);
-            if (dependsOnYear) {
-                current.dateKeys.add(yearKey);
-            }
-            if (state == Section.State.NO_DATE) {
-                boolean unknownForm = form == DateHeading.Form.UNSUPPORTED || form == DateHeading.Form.DAY_LABEL;
-                line.reject(LineKind.DATE, unknownForm ? ReasonCode.UNSUPPORTED_DATE : ReasonCode.VALUE_OUT_OF_RANGE);
-            }
-            if (heading.entry() != null) {
-                current.lines.add(line);
-            }
-            sections.add(current);
-        }
-    }
-
-    private static List<Choice> slashDateChoices() {
-        return List.of(
-                new Choice("DATE", "날짜 (월/일)"),
-                new Choice("REPS_PER_SET", "세트별 횟수"),
-                new Choice("WEIGHT_PER_SET", "세트별 중량"));
-    }
-
-    private List<Choice> yearChoices() {
-        return IntStream.range(0, YEAR_CHOICES)
-                .mapToObj(i -> String.valueOf(referenceDate.getYear() - i))
-                .map(year -> new Choice(year, year + "년"))
-                .toList();
-    }
-
-    /** 앞 날짜와 가장 가까운 해. 12월 31일 다음의 1월 1일은 다음 해이고, 최근 날짜부터 적은 메모에서는 그 반대다. */
-    private static LocalDate nearest(LocalDate previous, int month, int day) {
-        LocalDate nearest = null;
-        for (int year = previous.getYear() - 1; year <= previous.getYear() + 1; year++) {
-            LocalDate candidate = dateOrNull(year, month, day);
-            if (candidate != null && (nearest == null || distance(previous, candidate) < distance(previous, nearest))) {
-                nearest = candidate;
-            }
-        }
-        return nearest;
-    }
-
-    private static long distance(LocalDate a, LocalDate b) {
-        return Math.abs(ChronoUnit.DAYS.between(a, b));
-    }
-
-    private static LocalDate dateOrNull(int year, int month, int day) {
-        if (year < LineReader.MIN_YEAR || year > LineReader.MAX_YEAR) {
-            return null;
-        }
-        try {
-            return LocalDate.of(year, month, day);
-        } catch (DateTimeException e) {
-            return null;
-        }
     }
 
     private static void findSameDay(List<Section> sections, Questions questions) {

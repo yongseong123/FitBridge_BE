@@ -154,9 +154,9 @@ flowchart TB
 | 단계 | 하는 일 | 코드 |
 |---|---|---|
 | 표기 통일 | 해석용 사본에서만 바꿉니다. 원문은 그대로 돌려줍니다 | `LineReader.normalize` |
-| 줄의 종류 | 날짜, 세트, 글, 합계, 제외할 줄, 읽지 못한 줄로 나눕니다 | `LineReader`, `LineContent` |
-| 세트 읽기 | 숫자와 단위를 조각으로 나누고 세트, 제목, 모호함, 읽지 못함 중 하나로 답합니다 | `Token`, `SetReader`, `Reading` |
-| 날짜로 나누기 | 날짜 줄마다 구역을 만듭니다. 연도가 없으면 묻고, 다음 날짜부터는 가장 가까운 해로 봅니다 | `MemoReader`, `Section` |
+| 줄의 종류 | 날짜, 세트, 글, 합계, 제외할 줄, 읽지 못한 줄로 나눕니다 | `LineReader`, `DateReader`, `LineContent` |
+| 세트 읽기 | 숫자와 단위를 조각으로 나누고 세트, 제목, 모호함, 읽지 못함 중 하나로 답합니다 | `Token`, `Segment`, `SetReader`, `Reading` |
+| 날짜로 나누기 | 날짜 줄마다 구역을 만듭니다. 연도가 없으면 묻고, 다음 날짜부터는 가장 가까운 해로 봅니다 | `DateSplitter`, `Section` |
 | 종목으로 나누기 | 세트가 바로 이어지는 글을 종목 이름으로 봅니다. 종목을 알 수 없는 세트는 앞 종목에 넣지 않습니다 | `MemoReader`, `ExerciseGroup` |
 | 질문 | 형태가 같은 표기를 한 질문으로 모으고 답을 적용합니다 | `Questions`, `NotationRules` |
 | 이름과 합계 | 표준 이름을 붙이고 월요일부터 7일씩 합산합니다 | `ExerciseNames`, `WeeklySummary` |

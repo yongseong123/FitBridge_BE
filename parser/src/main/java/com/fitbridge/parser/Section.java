@@ -3,7 +3,6 @@ package com.fitbridge.parser;
 import com.fitbridge.parser.LineContent.Text;
 import com.fitbridge.parser.LineContent.Text.Role;
 import com.fitbridge.parser.LineContent.Total;
-import com.fitbridge.parser.Question.Choice;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,23 +79,10 @@ final class Section {
                     || group.matches(written.total) || matches(day, written.total)) {
                 continue;
             }
-            String key = "COUNT_MISMATCH:" + memoId + ":" + written.line.number;
             List<Line> targets = new ArrayList<>(group.linesWithSets());
             targets.add(written.line);
-            String answer = null;
-            for (Line line : targets) {
-                answer = questions.ask(line, key, QuestionType.COUNT_MISMATCH, null, useBody());
-            }
-            if (answer == null) {
-                targets.forEach(line -> line.review(QuestionType.COUNT_MISMATCH, key));
-            } else if (answer.equals(Question.EXCLUDE)) {
-                targets.forEach(Line::excludeByUser);
-            }
+            questions.askMismatch(targets, written.line);
         }
-    }
-
-    static List<Choice> useBody() {
-        return List.of(new Choice("USE_BODY", "적힌 세트 그대로 기록"));
     }
 
     private static boolean matches(List<ExerciseGroup> groups, Total total) {

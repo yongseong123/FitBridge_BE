@@ -8,6 +8,7 @@ import com.fitbridge.parser.Reading.SetValue;
 import com.fitbridge.parser.Reading.Sets;
 import com.fitbridge.parser.Reading.Unreadable;
 import com.fitbridge.parser.Reading.WrittenWeight;
+import com.fitbridge.parser.Segment.Number;
 import com.fitbridge.parser.Token.Label;
 import com.fitbridge.parser.Token.Type;
 import java.math.BigDecimal;
@@ -42,7 +43,7 @@ final class SetReader {
         if (tokens.stream().anyMatch(token -> token.type() == Type.UNKNOWN)) {
             return UNKNOWN;
         }
-        int equals = indexOf(tokens, Type.EQUALS);
+        int equals = Token.indexOf(tokens, Type.EQUALS);
         if (equals >= 0) {
             List<Token> tail = tokens.subList(equals + 1, tokens.size());
             if (tail.size() != 1 || !tail.getFirst().isNumber()) {
@@ -104,7 +105,7 @@ final class SetReader {
         if (rest.isEmpty()) {
             return REPS_MISSING;
         }
-        boolean each = indexOf(rest, Type.EACH) >= 0 || indexOf(rest, Type.PER) >= 0;
+        boolean each = Token.indexOf(rest, Type.EACH) >= 0 || Token.indexOf(rest, Type.PER) >= 0;
         Token effort = null;
         Token sets = null;
         for (Token token : rest) {
@@ -159,9 +160,9 @@ final class SetReader {
         }
 
         boolean single = segments.size() == 1;
-        if (single && segments.getFirst().slashWithoutUnit) {
+        if (single && segments.getFirst().slashWithoutUnit()) {
             Segment segment = segments.getFirst();
-            if (segment.weight() == null && segment.numbers.stream().allMatch(number -> number.label == Label.NONE)) {
+            if (segment.weight() == null && segment.numbers().stream().allMatch(number -> number.label() == Label.NONE)) {
                 return askSlash(segment);
             }
         }
@@ -180,7 +181,7 @@ final class SetReader {
                     return UNKNOWN;
                 }
                 segment = segment.labelled(Label.REPS);
-            } else if (segment.slashWithoutUnit) {
+            } else if (segment.slashWithoutUnit()) {
                 if (segment.weight() == null && carried == null) {
                     return UNKNOWN;
                 }
@@ -208,9 +209,9 @@ final class SetReader {
                 carried = weight;
                 continue;
             }
-            boolean inherited = weight == null && !segment.bodyweight && carried != null;
+            boolean inherited = weight == null && !segment.bodyweight() && carried != null;
             drafts.add(new Draft(
-                    inherited ? carried : weight, inherited, segment.bodyweight, efforts, segment.sets()));
+                    inherited ? carried : weight, inherited, segment.bodyweight(), efforts, segment.sets()));
             if (weight != null) {
                 carried = weight;
             }
@@ -222,7 +223,7 @@ final class SetReader {
     private static Reading heading(Segment segment) {
         WrittenWeight weight = segment.weight();
         BigDecimal sets = segment.sets();
-        if (weight == null && sets == null || segment.numbers.stream().anyMatch(number -> number.mark != null)) {
+        if (weight == null && sets == null || segment.numbers().stream().anyMatch(number -> number.mark() != null)) {
             return weight == null ? UNKNOWN : REPS_MISSING;
         }
         if (weight != null && !isValid(weight) || sets != null && !isWithin(sets, 1, MAX_SETS_PER_LINE)) {
@@ -235,21 +236,21 @@ final class SetReader {
         Map<Choice, Reading> options = new LinkedHashMap<>();
         options.put(new Choice("REPS_PER_SET", "세트별 횟수"), readRoles(segment.labelled(Label.REPS)));
         options.put(new Choice("WEIGHT_PER_SET", "세트별 중량"), REPS_MISSING);
-        String sample = segment.numbers.stream().map(number -> number.text).collect(Collectors.joining("/"));
+        String sample = segment.numbers().stream().map(Number::text).collect(Collectors.joining("/"));
         return new Ambiguous(QuestionType.SLASH_MEANING, sample, Scope.SHAPE, "N(/N)+", options);
     }
 
     /** 단위 없는 숫자의 순서를 정할 수 없으면 질문을 돌려준다. 정할 수 있으면 {@code null}. */
     private static Reading askOrder(Segment segment) {
         List<Number> loose = segment.withLabel(Label.NONE);
-        boolean marked = segment.numbers.stream().anyMatch(number -> number.mark != null);
-        boolean onlyLoose = loose.size() == segment.numbers.size();
-        boolean weightAndLoose = segment.weight() != null && loose.size() == segment.numbers.size() - 1;
+        boolean marked = segment.numbers().stream().anyMatch(number -> number.mark() != null);
+        boolean onlyLoose = loose.size() == segment.numbers().size();
+        boolean weightAndLoose = segment.weight() != null && loose.size() == segment.numbers().size() - 1;
         if (marked) {
             return null;
         }
         // 60 × 10 × 3처럼 곱셈으로 이으면 세트별 횟수를 나열한 것이 아니다.
-        boolean multiplied = segment.numbers.stream().anyMatch(Number::afterTimes);
+        boolean multiplied = segment.numbers().stream().anyMatch(Number::afterTimes);
         Map<Choice, Reading> options = new LinkedHashMap<>();
         if (onlyLoose && loose.size() == 3 || weightAndLoose && loose.size() == 2) {
             List<Label> repsFirst = onlyLoose
@@ -257,8 +258,8 @@ final class SetReader {
             List<Label> setsFirst = onlyLoose
                     ? List.of(Label.WEIGHT, Label.SETS, Label.REPS) : List.of(Label.SETS, Label.REPS);
             Reading asReps = readRoles(segment.labelled(repsFirst));
-            String first = loose.get(loose.size() - 2).text;
-            String second = loose.getLast().text;
+            String first = loose.get(loose.size() - 2).text();
+            String second = loose.getLast().text();
             if (multiplied && first.equals(second)) {
                 return asReps;
             }
@@ -272,8 +273,8 @@ final class SetReader {
             return new Ambiguous(QuestionType.NUMBER_ORDER, segment.sample(), Scope.SHAPE, shape, options);
         }
         if (onlyLoose && loose.size() == 2) {
-            String first = loose.getFirst().text;
-            String second = loose.getLast().text;
+            String first = loose.getFirst().text();
+            String second = loose.getLast().text();
             options.put(new Choice("WEIGHT_REPS", "중량, 횟수 (중량 " + first + ", " + second + "회)"),
                     readRoles(segment.labelled(List.of(Label.WEIGHT, Label.REPS))));
             options.put(new Choice("REPS_SETS", "횟수, 세트 (" + first + "회 " + second + "세트)"),
@@ -291,7 +292,7 @@ final class SetReader {
     private static void addRepsPerSet(
             Map<Choice, Reading> options, Segment segment, List<Number> loose, boolean multiplied) {
         if (!multiplied) {
-            String reps = loose.stream().map(number -> number.text + "회").collect(Collectors.joining(", "));
+            String reps = loose.stream().map(number -> number.text() + "회").collect(Collectors.joining(", "));
             options.put(new Choice("REPS_PER_SET", "세트별 횟수 (" + reps + ")"), readRoles(segment.labelled(Label.REPS)));
         }
     }
@@ -304,7 +305,7 @@ final class SetReader {
 
     private static Reading readRoles(Segment segment) {
         return build(List.of(new Draft(
-                segment.weight(), false, segment.bodyweight, segment.efforts(), segment.sets())));
+                segment.weight(), false, segment.bodyweight(), segment.efforts(), segment.sets())));
     }
 
     private static Reading build(List<Draft> drafts) {
@@ -328,12 +329,12 @@ final class SetReader {
                 repeat = draft.sets.intValueExact();
             }
             for (Number effort : draft.efforts) {
-                if (effort.mark == SetOutcome.FAILURE && repeat > 1) {
+                if (effort.mark() == SetOutcome.FAILURE && repeat > 1) {
                     // 60kg 10회 3세트 실패: 몇 번째 세트가 실패했는지 알 수 없다.
                     return UNKNOWN;
                 }
-                int min = effort.label == Label.REPS && effort.mark == SetOutcome.FAILURE ? 0 : 1;
-                if (!isWithin(effort.value, min, effort.label == Label.REPS ? MAX_REPS : MAX_SECONDS)) {
+                int min = effort.label() == Label.REPS && effort.mark() == SetOutcome.FAILURE ? 0 : 1;
+                if (!isWithin(effort.value(), min, effort.label() == Label.REPS ? MAX_REPS : MAX_SECONDS)) {
                     return OUT_OF_RANGE;
                 }
                 attempts.addAll(Collections.nCopies(repeat, new Attempt(draft, effort)));
@@ -343,8 +344,8 @@ final class SetReader {
             return OUT_OF_RANGE;
         }
 
-        boolean failed = efforts.stream().anyMatch(effort -> effort.mark == SetOutcome.FAILURE);
-        boolean unmarked = efforts.stream().anyMatch(effort -> effort.mark == null);
+        boolean failed = efforts.stream().anyMatch(effort -> effort.mark() == SetOutcome.FAILURE);
+        boolean unmarked = efforts.stream().anyMatch(effort -> effort.mark() == null);
         if (failed && unmarked) {
             Map<Choice, Reading> options = new LinkedHashMap<>();
             options.put(new Choice("SUCCESS", "나머지는 성공"), sets(attempts, SetOutcome.SUCCESS));
@@ -359,12 +360,12 @@ final class SetReader {
         Draft previous = null;
         for (Attempt attempt : attempts) {
             Draft draft = attempt.draft;
-            int value = attempt.effort.value.intValueExact();
-            boolean reps = attempt.effort.label == Label.REPS;
+            int value = attempt.effort.value().intValueExact();
+            boolean reps = attempt.effort.label() == Label.REPS;
             // 45kg 12/10/8의 둘째 세트부터는 앞에 적힌 중량을 이어받은 것이다.
             boolean repeatedWeight = draft == previous && draft.efforts.size() > 1 && draft.weight != null;
             values.add(new SetValue(draft.weight, draft.inherited || repeatedWeight, draft.bodyweight,
-                    reps ? value : null, reps ? null : value, attempt.effort.mark == null ? unmarked : attempt.effort.mark));
+                    reps ? value : null, reps ? null : value, attempt.effort.mark() == null ? unmarked : attempt.effort.mark()));
             previous = draft;
         }
         return new Sets(List.copyOf(values));
@@ -415,228 +416,10 @@ final class SetReader {
                 && value.compareTo(BigDecimal.valueOf(max)) <= 0;
     }
 
-    private static int indexOf(List<Token> tokens, Type type) {
-        for (int i = 0; i < tokens.size(); i++) {
-            if (tokens.get(i).type() == type) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private record Number(Label label, BigDecimal value, String text, SetOutcome mark, boolean afterTimes) {
-
-        Number as(Label newLabel) {
-            return new Number(newLabel, value, text, mark, afterTimes);
-        }
-    }
-
     private record Draft(
             WrittenWeight weight, boolean inherited, boolean bodyweight, List<Number> efforts, BigDecimal sets) {
     }
 
     private record Attempt(Draft draft, Number effort) {
-    }
-
-    /** 쉼표 사이의 한 조각. */
-    private record Segment(List<Number> numbers, boolean bodyweight, boolean slashWithoutUnit) {
-
-        /** 아는 형태가 아니면 {@code null}. */
-        static Segment of(List<Token> tokens) {
-            List<Number> numbers = new ArrayList<>();
-            boolean bodyweight = false;
-            boolean slash = false;
-            boolean afterTimes = false;
-            for (int i = 0; i < tokens.size(); i++) {
-                Token token = tokens.get(i);
-                Token next = i + 1 < tokens.size() ? tokens.get(i + 1) : null;
-                switch (token.type()) {
-                    case NUMBER -> numbers.add(new Number(token.label(), token.number(), token.text(), null, afterTimes));
-                    case FAIL, SUCCESS -> {
-                        if (numbers.isEmpty() || numbers.getLast().mark != null) {
-                            return null;
-                        }
-                        SetOutcome mark = token.type() == Type.FAIL ? SetOutcome.FAILURE : SetOutcome.SUCCESS;
-                        int target = markTarget(numbers);
-                        Number number = numbers.get(target);
-                        numbers.set(target, new Number(number.label, number.value, number.text, mark, number.afterTimes));
-                    }
-                    case EACH -> {
-                        // 각 12kg은 적힌 값을 그대로 쓴다. 다른 자리의 각은 뜻을 알 수 없다.
-                        if (next == null || !next.label().isWeight()) {
-                            return null;
-                        }
-                    }
-                    case PER -> {
-                        if (numbers.isEmpty()) {
-                            return null;
-                        }
-                    }
-                    case BODYWEIGHT -> bodyweight = true;
-                    case SLASH -> {
-                        if (i == 0 || !tokens.get(i - 1).isNumber() || next == null || !next.isNumber()) {
-                            return null;
-                        }
-                        slash = true;
-                    }
-                    case TIMES -> { }
-                    default -> {
-                        return null;
-                    }
-                }
-                afterTimes = token.type() == Type.TIMES;
-            }
-            if (numbers.isEmpty()) {
-                return null;
-            }
-            Segment segment = new Segment(List.copyOf(numbers), bodyweight, false);
-            return slash ? segment.withSlashes(tokens) : segment;
-        }
-
-        /** 60kg 10회 실패처럼 표시가 뒤에 몰려 있으면 횟수에 붙인다. */
-        private static int markTarget(List<Number> numbers) {
-            int last = numbers.size() - 1;
-            if (numbers.get(last).label != Label.SETS) {
-                return last;
-            }
-            for (int i = last; i >= 0; i--) {
-                if (numbers.get(i).label.isEffort()) {
-                    return i;
-                }
-            }
-            return last;
-        }
-
-        private Segment withSlashes(List<Token> tokens) {
-            List<Token> joined = new ArrayList<>();
-            int first = indexOf(tokens, Type.SLASH);
-            int end = first - 1;
-            for (int i = first - 1; i < tokens.size() && (tokens.get(i).isNumber() || tokens.get(i).type() == Type.SLASH); i++) {
-                boolean expectsNumber = (i - first + 1) % 2 == 0;
-                if (expectsNumber != tokens.get(i).isNumber()) {
-                    break;
-                }
-                if (expectsNumber) {
-                    joined.add(tokens.get(i));
-                }
-                end = i;
-            }
-            if (tokens.subList(end + 1, tokens.size()).stream().anyMatch(token -> token.type() == Type.SLASH)) {
-                return null;
-            }
-            Label label = joined.getLast().label();
-            boolean sameLabel = joined.stream().allMatch(token -> token.label() == Label.NONE || token.label() == label);
-            if (!sameLabel || label.isWeight() || label == Label.SETS) {
-                return null;
-            }
-            int start = (int) tokens.subList(0, first - 1).stream().filter(Token::isNumber).count();
-            List<Number> relabelled = new ArrayList<>(numbers);
-            for (int i = start; i < start + joined.size(); i++) {
-                relabelled.set(i, relabelled.get(i).as(label));
-            }
-            boolean othersLabelled = relabelled.stream().filter(number -> number.label == Label.NONE).count()
-                    == (label == Label.NONE ? joined.size() : 0);
-            return othersLabelled ? new Segment(List.copyOf(relabelled), bodyweight, label == Label.NONE) : null;
-        }
-
-        /** 단위 없는 숫자의 역할을 위치로 정한다. 정할 수 없으면 {@code null}. */
-        Segment withRoles() {
-            List<Number> loose = withLabel(Label.NONE);
-            boolean weight = weight() != null;
-            boolean effort = !efforts().isEmpty();
-            boolean sets = sets() != null;
-            boolean marked = numbers.stream().anyMatch(number -> number.mark != null);
-            if (count(Label.SETS) > 1 || numbers.stream().filter(number -> number.label.isWeight()).count() > 1) {
-                return null;
-            }
-            if (loose.isEmpty()) {
-                return this;
-            }
-            if (weight && !effort && !sets && (marked || loose.size() == 1)) {
-                // 90kg 1(실패) 1, 60kg × 10
-                return labelled(Label.REPS);
-            }
-            if (weight && !effort && loose.size() == 1) {
-                return labelled(Label.REPS);
-            }
-            if (effort) {
-                int firstEffort = firstEffortIndex();
-                List<Label> labels = new ArrayList<>();
-                for (Number number : loose) {
-                    boolean before = numbers.indexOf(number) < firstEffort;
-                    Label label = before ? Label.WEIGHT : Label.SETS;
-                    boolean taken = before ? weight : sets || !number.afterTimes;
-                    if (taken || labels.contains(label)) {
-                        return null;
-                    }
-                    labels.add(label);
-                }
-                return labelled(labels);
-            }
-            if (!weight && sets && loose.size() == 2) {
-                return labelled(List.of(Label.WEIGHT, Label.REPS));
-            }
-            return null;
-        }
-
-        private int firstEffortIndex() {
-            for (int i = 0; i < numbers.size(); i++) {
-                if (numbers.get(i).label.isEffort()) {
-                    return i;
-                }
-            }
-            return numbers.size();
-        }
-
-        boolean isOnly(Label label) {
-            return numbers.size() == 1 && numbers.getFirst().label == label && !bodyweight;
-        }
-
-        List<Number> withLabel(Label label) {
-            return numbers.stream().filter(number -> number.label == label).toList();
-        }
-
-        private long count(Label label) {
-            return withLabel(label).size();
-        }
-
-        /** 단위 없는 숫자에 모두 같은 역할을 준다. */
-        Segment labelled(Label label) {
-            return labelled(Collections.nCopies(withLabel(Label.NONE).size(), label));
-        }
-
-        /** 단위 없는 숫자에 앞에서부터 차례로 역할을 준다. */
-        Segment labelled(List<Label> labels) {
-            List<Number> result = new ArrayList<>();
-            int next = 0;
-            for (Number number : numbers) {
-                result.add(number.label == Label.NONE ? number.as(labels.get(next++)) : number);
-            }
-            return new Segment(List.copyOf(result), bodyweight, false);
-        }
-
-        WrittenWeight weight() {
-            return numbers.stream()
-                    .filter(number -> number.label.isWeight())
-                    .findFirst()
-                    .map(number -> new WrittenWeight(number.value, number.label.unit()))
-                    .orElse(null);
-        }
-
-        List<Number> efforts() {
-            return numbers.stream().filter(number -> number.label.isEffort()).toList();
-        }
-
-        BigDecimal sets() {
-            return numbers.stream()
-                    .filter(number -> number.label == Label.SETS)
-                    .findFirst()
-                    .map(Number::value)
-                    .orElse(null);
-        }
-
-        String sample() {
-            return numbers.stream().map(number -> number.text).collect(Collectors.joining(" "));
-        }
     }
 }

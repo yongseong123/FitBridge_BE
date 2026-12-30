@@ -10,6 +10,7 @@ import java.util.Map;
 final class Questions {
 
     private static final Choice EXCLUDE = new Choice(Question.EXCLUDE, "기록하지 않음");
+    private static final List<Choice> USE_BODY = List.of(new Choice("USE_BODY", "적힌 세트 그대로 기록"));
 
     private final Map<String, String> answers;
     private final Map<String, String> rules;
@@ -35,6 +36,25 @@ final class Questions {
         });
         line.questionKeys.add(key);
         return question.selected;
+    }
+
+    /**
+     * 적힌 세트 수나 합계가 실제 기록과 다를 때 어떻게 할지 묻고 답을 적용한다.
+     *
+     * @param targets 답이 적용되는 줄. 답하기 전에는 모두 기록하지 않는다
+     * @param written 세트 수나 합계를 적은 줄
+     */
+    void askMismatch(List<Line> targets, Line written) {
+        String key = QuestionType.COUNT_MISMATCH + ":" + written.memoId + ":" + written.number;
+        String answer = null;
+        for (Line line : targets) {
+            answer = ask(line, key, QuestionType.COUNT_MISMATCH, null, USE_BODY);
+        }
+        if (answer == null) {
+            targets.forEach(line -> line.review(QuestionType.COUNT_MISMATCH, key));
+        } else if (answer.equals(Question.EXCLUDE)) {
+            targets.forEach(Line::excludeByUser);
+        }
     }
 
     private static String validOrNull(List<Choice> choices, String answer) {

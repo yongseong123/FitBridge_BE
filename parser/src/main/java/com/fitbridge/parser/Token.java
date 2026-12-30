@@ -98,6 +98,16 @@ record Token(Type type, Label label, BigDecimal number, String text) {
         return tokens;
     }
 
+    /** @return 그 종류의 조각이 처음 나오는 위치. 없으면 -1 */
+    static int indexOf(List<Token> tokens, Type type) {
+        for (int i = 0; i < tokens.size(); i++) {
+            if (tokens.get(i).type == type) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     boolean isNumber() {
         return type == Type.NUMBER;
     }

@@ -12,9 +12,6 @@ import com.fitbridge.parser.Token.Label;
 import com.fitbridge.parser.Weight.Unit;
 import java.math.BigDecimal;
 import java.text.Normalizer;
-import java.time.DateTimeException;
-import java.time.LocalDate;
-import java.time.MonthDay;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -25,10 +22,6 @@ import java.util.regex.Pattern;
 final class LineReader {
 
     static final int MAX_LENGTH = 500;
-
-    /** 운동 날짜로 받아들이는 연도. 잘못 적은 연도를 그대로 저장하지 않는다 */
-    static final int MIN_YEAR = 1900;
-    static final int MAX_YEAR = 2999;
 
     private static final int FLAGS = Pattern.CASE_INSENSITIVE;
 
@@ -45,26 +38,6 @@ final class LineReader {
             "^(?:[-*+•·▪◦‣○●■✓✔☑①-⑳]\\s*|#{1,6}\\s+|\\[x]\\s*|\\d{1,2}\\)\\s*"
                     + "|\\d{1,2}\\.\\s+(?=\\D|\\d+(?:\\.\\d+)?\\s*(?:kg|lb|회|개|세트|초|분)))+", FLAGS);
     private static final Pattern UNCHECKED = Pattern.compile("^(?:\\[\\s?]|☐)+");
-
-    private static final Pattern FULL_DATE = Pattern.compile(
-            "^[\\[(<]?(\\d{4})\\s*(?:[-./]|년)\\s*(\\d{1,2})\\s*(?:[-./]|월)\\s*(\\d{1,2})(?!\\d)\\s*일?[.\\])>]?(.*)$");
-    private static final Pattern MONTH_DAY = Pattern.compile("^[\\[(<]?(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일(?!\\s*차)[\\])>]?(.*)$");
-    private static final Pattern SLASH_DATE = Pattern.compile("^[\\[(<]?(\\d{1,2})/(\\d{1,2})(?![\\d/.])\\s*[\\])>]?(.*)$");
-    private static final Pattern UNSUPPORTED_DATE = Pattern.compile(
-            "^[\\[(<]?(?:(?:\\d{4}|\\d{2})\\s?[-./]\\s?)?(\\d{1,2})\\s?[-./]\\s?(\\d{1,2})(?![\\d/])\\.?[\\])>]?(.*)$");
-    private static final Pattern COMPACT_DATE = Pattern.compile("^(?:\\d{4}|\\d{2})(\\d{2})(\\d{2})(?!\\d)(.*)$");
-    private static final Pattern DAY_LABEL = Pattern.compile("^[\\[(<]?(?:[월화수목금토일]요일|day\\s*\\d+|\\d+\\s*일\\s*차)(?![가-힣])\\D*$", FLAGS);
-    /** {@code 25일(금) 하체}처럼 월이 없는 날짜 */
-    private static final Pattern DAY_ONLY = Pattern.compile("^[\\[(<]?\\d{1,2}\\s*일(?!\\s*차)[\\])>]?(\\D*)$");
-    /** {@code Dec 25}. {@code Decline 60}은 종목이다 */
-    private static final Pattern ENGLISH_DATE = Pattern.compile(
-            "^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?"
-                    + "|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s*\\d{1,2}(?:st|nd|rd|th)?(?![a-z가-힣\\d])\\D*$", FLAGS);
-    private static final Pattern WEEKDAY = Pattern.compile("^\\s*[(\\[]?[월화수목금토일](?:요일)?[)\\]]?(?=$|[\\s,:·-])");
-    /** {@code 1/2 스쿼트}는 1월 2일일 수도, 절반만 앉는 스쿼트일 수도 있다 */
-    private static final Pattern FRACTION = Pattern.compile("^(?:1/2|1/4|3/4)\\s");
-    /** 날짜가 아니라 {@code 12/10회}, {@code 12.5 x 10}처럼 값이 이어지는 경우 */
-    private static final Pattern VALUE_CONTINUES = Pattern.compile("^\\s*(?:kg|lb|킬로|키로|파운드|회|개|번|세트|셋|set|rep|초|분|시간|[x×*=,~+]|-\\s*\\d)", FLAGS);
 
     private static final Pattern PLAN = Pattern.compile(
             "다음\\s*주|다음\\s*번|다음에|담주|내일|목표|예정|계획|하기로|도전(?!\\s*(?:성공|실패|완료))");
@@ -89,9 +62,9 @@ final class LineReader {
 
     /** 종목 이름이 아니라 세트를 꾸미는 말 */
     private static final Pattern SET_PREFIX = Pattern.compile("^(?:본|탑|백\\s*오프|드[랍롭]|마지막|추가|메인|첫|그\\s*다음)\\s*(?:세트)?$");
-    private static final Pattern BODY_PART = Pattern.compile(
+    static final Pattern BODY_PART = Pattern.compile(
             "^(?:(?:가슴|등|하체|상체|전신|어깨|이두|삼두|팔|복근|복부|코어|엉덩이|다리|유산소)(?:\\s*운동)?[\\s,/+&·]*)+$");
-    private static final Pattern KNOWN_EXERCISE = Pattern.compile(
+    static final Pattern KNOWN_EXERCISE = Pattern.compile(
             "프레스|스쿼트|데드|로우|풀\\s*다운|풀\\s*업|턱걸이|친업|딥스|컬|레이즈|플라이|익스텐션|런지|푸[시쉬]\\s*업|팔굽혀펴기"
                     + "|크런치|플랭크|싯업|윗몸|벤치|킥백|슈러그|쓰러스트|버피|런닝|러닝|사이클|풀오버|케이블|머신|레그", FLAGS);
     private static final Pattern SENTENCE = Pattern.compile(
@@ -150,7 +123,7 @@ final class LineReader {
         if (line.isEmpty()) {
             return new Excluded(LineKind.NOTE, ReasonCode.NOTE);
         }
-        DateHeading date = readDate(line);
+        DateHeading date = DateReader.read(line);
         return date != null ? date : readRecord(line);
     }
 
@@ -175,98 +148,12 @@ final class LineReader {
     }
 
     /** 앞 종목의 세트로 보이지만 값을 읽지 못한 줄 */
-    private static Entry unreadableSet(boolean hasWeight) {
+    static Entry unreadableSet(boolean hasWeight) {
         return new Entry(null, false, new Reading.Unreadable(ReasonCode.UNKNOWN_NOTATION), false, hasWeight, Set.of(), null);
     }
 
-    private static DateHeading readDate(String line) {
-        Matcher full = FULL_DATE.matcher(line);
-        if (full.matches()) {
-            LocalDate date = date(full.group(1), full.group(2), full.group(3));
-            return new DateHeading(date == null ? Form.INVALID : Form.FULL, date, 0, 0, entryAfterDate(full.group(4)));
-        }
-        Matcher korean = MONTH_DAY.matcher(line);
-        if (korean.matches()) {
-            return withoutYear(korean, Form.WITHOUT_YEAR, Form.INVALID);
-        }
-        if (DAY_LABEL.matcher(line).matches()) {
-            return new DateHeading(Form.DAY_LABEL, null, 0, 0, null);
-        }
-        if (ENGLISH_DATE.matcher(line).matches()) {
-            return new DateHeading(Form.UNSUPPORTED, null, 0, 0, null);
-        }
-        Matcher dayOnly = DAY_ONLY.matcher(line);
-        if (dayOnly.matches()) {
-            String label = WEEKDAY.matcher(dayOnly.group(1)).replaceFirst("").strip();
-            if (label.isEmpty() || BODY_PART.matcher(label).matches()) {
-                return new DateHeading(Form.UNSUPPORTED, null, 0, 0, null);
-            }
-        }
-        Matcher slash = SLASH_DATE.matcher(line);
-        if (slash.matches() && isDateLabel(slash.group(3)) && isMonthDay(slash)) {
-            if (FRACTION.matcher(line).find() && KNOWN_EXERCISE.matcher(line).find()) {
-                return new DateHeading(Form.UNSUPPORTED, null, 0, 0, null);
-            }
-            boolean bare = slash.group(3).isBlank();
-            return withoutYear(slash, bare ? Form.BARE_SLASH : Form.WITHOUT_YEAR, null);
-        }
-        for (Pattern pattern : List.of(UNSUPPORTED_DATE, COMPACT_DATE)) {
-            Matcher other = pattern.matcher(line);
-            if (other.matches() && isMonthDay(other) && isDateLabel(other.group(3))
-                    && !isSlashListOnly(line, other.group(3))) {
-                return new DateHeading(Form.UNSUPPORTED, null, 0, 0, null);
-            }
-        }
-        return null;
-    }
-
-    /** {@code 20/12/10}만 있는 줄은 횟수 나열로 보고 날짜로 단정하지 않는다. */
-    private static boolean isSlashListOnly(String line, String rest) {
-        return rest.isBlank() && line.indexOf('/') >= 0;
-    }
-
-    /** 날짜 뒤에 올 수 있는 글인지. 값이 이어지면 날짜가 아니라 세트를 적은 줄이다. */
-    private static boolean isDateLabel(String rest) {
-        if (rest.isBlank()) {
-            return true;
-        }
-        if (VALUE_CONTINUES.matcher(rest).find()) {
-            return false;
-        }
-        String label = WEEKDAY.matcher(rest).replaceFirst("");
-        if (label.chars().noneMatch(Character::isDigit)) {
-            return true;
-        }
-        return readRecord(label.strip()) instanceof Entry entry && entry.name() != null;
-    }
-
-    private static DateHeading withoutYear(Matcher matcher, Form form, Form invalid) {
-        if (!isMonthDay(matcher)) {
-            return new DateHeading(invalid, null, 0, 0, null);
-        }
-        return new DateHeading(form, null, Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)),
-                entryAfterDate(matcher.group(3)));
-    }
-
-    /** 날짜와 같은 줄에 적힌 운동 기록. {@code 가슴 1시간}처럼 부위와 시간만 있으면 제목으로 본다. */
-    private static Entry entryAfterDate(String rest) {
-        String text = WEEKDAY.matcher(rest).replaceFirst("").strip();
-        if (text.isEmpty()) {
-            return null;
-        }
-        LineContent content = readRecord(text);
-        if (content instanceof Unreadable unreadable && unreadable.kind() == LineKind.SET) {
-            return unreadableSet(true);
-        }
-        if (!(content instanceof Entry entry)) {
-            return null;
-        }
-        boolean label = entry.name() == null || BODY_PART.matcher(entry.name()).matches();
-        boolean measured = text.matches("(?i).*\\d\\s*(?:kg|lbs?|회|개|세트|셋|sets?|reps?).*") || !label;
-        return measured ? entry : null;
-    }
-
-    private static LineContent readRecord(String original) {
+    /** 날짜가 아닌 줄이나 날짜 뒤에 이어진 글을 읽는다. */
+    static LineContent readRecord(String original) {
         if (PLAN.matcher(original).find()) {
             boolean title = KNOWN_EXERCISE.matcher(original).find() && original.chars().noneMatch(Character::isDigit);
             return new Excluded(LineKind.PLAN, ReasonCode.PLAN, title);
@@ -429,28 +316,5 @@ final class LineReader {
         StringBuilder result = new StringBuilder(digits.length());
         digits.chars().forEach(c -> result.append((char) (c + offset)));
         return result.toString();
-    }
-
-    private static boolean isMonthDay(Matcher matcher) {
-        int month = Integer.parseInt(matcher.group(1));
-        int day = Integer.parseInt(matcher.group(2));
-        try {
-            MonthDay.of(month, day);
-            return true;
-        } catch (DateTimeException e) {
-            return false;
-        }
-    }
-
-    private static LocalDate date(String year, String month, String day) {
-        int yearNumber = Integer.parseInt(year);
-        if (yearNumber < MIN_YEAR || yearNumber > MAX_YEAR) {
-            return null;
-        }
-        try {
-            return LocalDate.of(yearNumber, Integer.parseInt(month), Integer.parseInt(day));
-        } catch (DateTimeException e) {
-            return null;
-        }
     }
 }

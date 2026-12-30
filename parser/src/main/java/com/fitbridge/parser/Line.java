@@ -92,6 +92,12 @@ final class Line {
         review(kind, type, key);
     }
 
+    /** 앞 줄의 질문에 답해야 정할 수 있는 줄 */
+    void waitFor(Line earlier) {
+        questionKeys.add(earlier.pendingKey);
+        set(kind, Verdict.REVIEW, earlier.reason, earlier.pendingKey);
+    }
+
     void reject(LineKind newKind, ReasonCode newReason) {
         set(newKind, Verdict.UNPARSED, newReason, null);
     }

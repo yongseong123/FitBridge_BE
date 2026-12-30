@@ -49,8 +49,8 @@ final class ExerciseGroup {
         boolean numbered = entries.stream().anyMatch(line -> isFirstSet(line.entry()));
         for (Line line : entries) {
             Entry entry = line.entry();
-            boolean maybeSetNumber = numbered && entry.setNumber() != null && entry.setNumber() > 1;
             // 1세트, 2세트로 시작하는 줄이 이어지면 2세트가 순번인지 개수인지 알 수 없다.
+            boolean maybeSetNumber = numbered && entry.setNumber() != null && entry.setNumber() > 1;
             boolean assistedWeight = entry.hasWeight() && (ASSISTED.matcher(name).find()
                     || BODYWEIGHT.matcher(name).find() && MAYBE_NEGATIVE.matcher(LineReader.normalize(line.text)).find());
             Reading reading = maybeSetNumber || assistedWeight ? new Unreadable(ReasonCode.UNKNOWN_NOTATION) : entry.reading();
@@ -63,7 +63,7 @@ final class ExerciseGroup {
         if (trailing != null) {
             askTrailingWeight(trailing, withoutWeight, questions, memoId);
         }
-        checkDeclaredSets(questions, memoId);
+        checkDeclaredSets(questions);
     }
 
     private static boolean isFirstSet(Entry entry) {
@@ -228,9 +228,7 @@ final class ExerciseGroup {
                     if (carried.pending == null) {
                         line.reject(ReasonCode.UNKNOWN_NOTATION);
                     } else {
-                        MemoLine source = carried.pending.toMemoLine();
-                        line.questionKeys.add(source.questionKey());
-                        line.review(QuestionType.valueOf(source.reason().name()), source.questionKey());
+                        line.waitFor(carried.pending);
                     }
                     return carried;
                 }
@@ -298,7 +296,7 @@ final class ExerciseGroup {
     }
 
     /** {@code 스쿼트 5세트} 아래의 세트 수가 다르면 확인받는다. */
-    private void checkDeclaredSets(Questions questions, String memoId) {
+    private void checkDeclaredSets(Questions questions) {
         Line declaring = entries.stream()
                 .filter(line -> readings.get(line) instanceof Heading heading && heading.declaredSets() != null
                         && line.verdict() == Verdict.READY)
@@ -315,16 +313,7 @@ final class ExerciseGroup {
             return;
         }
         targets.addFirst(declaring);
-        String key = QuestionType.COUNT_MISMATCH + ":" + memoId + ":" + declaring.number;
-        String answer = null;
-        for (Line line : targets) {
-            answer = questions.ask(line, key, QuestionType.COUNT_MISMATCH, null, Section.useBody());
-        }
-        if (answer == null) {
-            targets.forEach(line -> line.review(QuestionType.COUNT_MISMATCH, key));
-        } else if (answer.equals(Question.EXCLUDE)) {
-            targets.forEach(Line::excludeByUser);
-        }
+        questions.askMismatch(targets, declaring);
     }
 
     private void reject(Line line, ReasonCode reason) {
