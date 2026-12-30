@@ -24,7 +24,7 @@
 | API | Spring Boot 4.2, Spring MVC, Bean Validation | 적용됨 |
 | API 문서 | springdoc-openapi (Swagger UI) | 적용됨 |
 | 저장 | MySQL 8.4, Spring Data JPA, Flyway | 적용됨 |
-| 로그인 | Spring Security, JWT, Google 로그인(OAuth2) | 적용됨. 실제 Google 연결은 확인 전 |
+| 로그인 | Spring Security, JWT, Google 로그인(OAuth2) | 적용됨. 로컬에서 실제 Google 계정으로 확인 |
 | 테스트 | JUnit 6, AssertJ, MockMvc, Testcontainers | 적용됨 |
 | 실행 환경 | Docker, Docker Compose | 적용됨 |
 | 상태 확인 | Spring Boot Actuator | 적용됨 |
@@ -229,7 +229,7 @@ $env:GOOGLE_CLIENT_SECRET = '클라이언트 보안 비밀번호'
 
 - [x] **준비** — 저장소, 기술 스택, MySQL과 테이블, JWT 검증, 자동 테스트, 배포용 이미지
 - [x] **A. 변환 시제품** — 붙여넣기, 날짜·종목 분리, 원문 대조, 후보 선택, 주간 요약 (저장하지 않음)
-- [ ] **B. 첫 사용자용 버전** — Google 로그인, TXT·MD 파일, 개인 규칙, 승인 저장, 재가져오기, 주간·월간 통계, CSV (백엔드 구현 완료. 실제 Google 로그인, 화면 연결, 휴대폰 확인이 남음)
+- [ ] **B. 첫 사용자용 버전** — Google 로그인, TXT·MD 파일, 개인 규칙, 승인 저장, 재가져오기, 주간·월간 통계, CSV (백엔드 구현 완료. 화면 연결과 휴대폰 확인이 남음)
 - [ ] **C. 편의 기능** — Android 공유, iPhone 단축어, 수요가 확인된 외부 형식
 - [ ] **D. 확장 후보** — 상세 통계, 결산 이미지, OCR, 선택적 AI 보조
 
