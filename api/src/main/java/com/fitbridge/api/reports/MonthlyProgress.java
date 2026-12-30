@@ -37,16 +37,16 @@ record MonthlyProgress(
     }
 
     private static List<ReportDay> cumulative(DateRange month, List<WorkoutSession> saved) {
-        List<WorkoutSession> sessions = ReportResponse.within(month, saved);
+        List<WorkoutSession> sessions = SessionGroups.within(month, saved);
         return month.start().datesUntil(month.end().plusDays(1))
-                .map(date -> ReportDay.of(date, ReportResponse.within(new DateRange(month.start(), date), sessions)))
+                .map(date -> ReportDay.of(date, SessionGroups.within(new DateRange(month.start(), date), sessions)))
                 .toList();
     }
 
     /** 이번 달에 한 날이 많은 종목부터, 같으면 볼륨이 큰 종목부터 고른다. */
     private static List<ExerciseWeights> topWeights(DateRange month, List<WorkoutSession> saved) {
-        Map<String, List<WorkoutSession>> all = ReportResponse.splitBy(saved, ReportResponse::exerciseKey);
-        return ReportResponse.splitBy(ReportResponse.within(month, saved), ReportResponse::exerciseKey).entrySet().stream()
+        Map<String, List<WorkoutSession>> all = SessionGroups.byExercise(saved);
+        return SessionGroups.byExercise(SessionGroups.within(month, saved)).entrySet().stream()
                 .map(entry -> Map.entry(entry.getKey(), WorkoutSummary.of(entry.getValue())))
                 .sorted(Comparator
                         .comparing((Map.Entry<String, WorkoutSummary> entry) -> entry.getValue().workoutDays())
@@ -72,7 +72,7 @@ record MonthlyProgress(
                         .forEach(weight -> heaviest.merge(session.date(), weight,
                                 (a, b) -> a.inKg().compareTo(b.inKg()) >= 0 ? a : b));
             }
-            return new ExerciseWeights(ReportResponse.exerciseName(sessions), heaviest.entrySet().stream()
+            return new ExerciseWeights(SessionGroups.exerciseName(sessions), heaviest.entrySet().stream()
                     .map(day -> TopWeight.of(day.getKey(), day.getValue()))
                     .toList());
         }

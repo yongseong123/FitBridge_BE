@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.IntFunction;
 
 import com.fitbridge.api.common.DateRange;
+import com.fitbridge.api.common.CurrentUser;
 import com.fitbridge.api.common.LoginUser;
 import com.fitbridge.api.workouts.SavedSession;
 import com.fitbridge.api.workouts.SavedSessions;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,14 +37,14 @@ class ReportsController {
 
     @GetMapping(path = "/api/v1/reports/weekly", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "getWeeklyReport", summary = "시작일부터 7일간의 통계와 최근 8주의 추이. 기록이 없으면 0이다.")
-    ReportResponse weekly(@Parameter(hidden = true) @AuthenticationPrincipal LoginUser user, @RequestParam LocalDate start) {
+    ReportResponse weekly(@CurrentUser LoginUser user, @RequestParam LocalDate start) {
         DateRange week = new DateRange(DateRange.requireSupported(start), start.plusDays(6));
         return report(user, trend(week, TREND_WEEKS, start::minusWeeks), false);
     }
 
     @GetMapping(path = "/api/v1/reports/monthly", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "getMonthlyReport", summary = "그달 1일부터 말일까지의 통계와 최근 6개월의 추이. 기록이 없으면 0이다.")
-    ReportResponse monthly(@Parameter(hidden = true) @AuthenticationPrincipal LoginUser user,
+    ReportResponse monthly(@CurrentUser LoginUser user,
             @Parameter(schema = @Schema(type = "string", example = "2026-12")) @RequestParam YearMonth month) {
         DateRange days = new DateRange(month.atDay(1), month.atEndOfMonth());
         return report(user, trend(days, TREND_MONTHS, days.start()::minusMonths), true);

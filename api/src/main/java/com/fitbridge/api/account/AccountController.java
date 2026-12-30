@@ -1,6 +1,7 @@
 package com.fitbridge.api.account;
 
 import com.fitbridge.api.common.ApiException;
+import com.fitbridge.api.common.CurrentUser;
 import com.fitbridge.api.common.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -10,7 +11,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,14 +58,14 @@ class AccountController {
 
     @GetMapping(path = "/api/v1/me", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "getMe", summary = "내 정보")
-    MeResponse me(@Parameter(hidden = true) @AuthenticationPrincipal LoginUser user) {
+    MeResponse me(@CurrentUser LoginUser user) {
         return new MeResponse(users.displayName(user.id()).orElseThrow(ApiException::unauthenticated));
     }
 
     @DeleteMapping("/api/v1/me")
     @Operation(operationId = "deleteMe", summary = "계정과 모든 기록, 규칙, 이력을 바로 지운다. 되돌릴 수 없다.")
     @ApiResponse(responseCode = "204", description = "삭제함")
-    ResponseEntity<Void> deleteMe(@Parameter(hidden = true) @AuthenticationPrincipal LoginUser user) {
+    ResponseEntity<Void> deleteMe(@CurrentUser LoginUser user) {
         users.delete(user.id());
         return withoutCookie();
     }

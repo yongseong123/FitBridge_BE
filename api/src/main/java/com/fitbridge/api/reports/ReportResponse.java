@@ -2,18 +2,13 @@ package com.fitbridge.api.reports;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 import com.fitbridge.api.common.DateRange;
 import com.fitbridge.api.workouts.Totals;
 import com.fitbridge.parser.BodyPart;
-import com.fitbridge.parser.Exercise;
-import com.fitbridge.parser.ExerciseNames;
 import com.fitbridge.parser.SetOutcome;
 import com.fitbridge.parser.WorkoutSession;
 import com.fitbridge.parser.WorkoutSet;
@@ -44,52 +39,20 @@ record ReportResponse(
     /** @param periods 이어진 기간들. 마지막이 통계를 낼 기간이다 */
     static ReportResponse of(List<DateRange> periods, List<WorkoutSession> saved, boolean monthly) {
         DateRange range = periods.getLast();
-        List<WorkoutSession> sessions = within(range, saved);
+        List<WorkoutSession> sessions = SessionGroups.within(range, saved);
         WorkoutSummary total = WorkoutSummary.of(sessions);
         return new ReportResponse(range.start(), range.end(), Totals.of(total),
                 new ReportExclusions(total.setsWithoutVolume(), total.unknownOutcomeSets()),
                 sessions.stream().map(WorkoutSession::date).distinct()
-                        .map(date -> ReportDay.of(date, within(new DateRange(date, date), sessions)))
+                        .map(date -> ReportDay.of(date, SessionGroups.within(new DateRange(date, date), sessions)))
                         .toList(),
                 BodyPartTotal.of(sessions),
-                splitBy(sessions, ReportResponse::exerciseKey).values().stream().map(ExerciseTotal::of).toList(),
+                SessionGroups.byExercise(sessions).values().stream().map(ExerciseTotal::of).toList(),
                 RepDistribution.of(sessions),
                 periods.stream()
-                        .map(period -> PeriodTotal.of(period, WorkoutSummary.of(within(period, saved))))
+                        .map(period -> PeriodTotal.of(period, WorkoutSummary.of(SessionGroups.within(period, saved))))
                         .toList(),
                 monthly ? MonthlyProgress.of(periods, saved) : null);
-    }
-
-    static List<WorkoutSession> within(DateRange range, List<WorkoutSession> sessions) {
-        return sessions.stream()
-                .filter(session -> !session.date().isBefore(range.start()) && !session.date().isAfter(range.end()))
-                .toList();
-    }
-
-    /** 종목마다 값을 구해 같은 값끼리 모은다. 기록에 처음 나온 순서를 지킨다. */
-    static <K> Map<K, List<WorkoutSession>> splitBy(List<WorkoutSession> sessions, Function<Exercise, K> key) {
-        Map<K, List<WorkoutSession>> groups = new LinkedHashMap<>();
-        for (WorkoutSession session : sessions) {
-            for (Exercise exercise : session.exercises()) {
-                groups.computeIfAbsent(key.apply(exercise), group -> new ArrayList<>())
-                        .add(new WorkoutSession(session.key(), session.date(), session.sequence(), List.of(exercise)));
-            }
-        }
-        return groups;
-    }
-
-    /** 표준 이름이 같으면 같은 종목이다. 모르는 종목은 적힌 이름으로 모으고 띄어쓰기는 구분하지 않는다. */
-    static String exerciseKey(Exercise exercise) {
-        return ExerciseNames.normalize(displayName(exercise));
-    }
-
-    /** 한 종목만 담은 기록들의 이름. 여러 가지로 적었으면 먼저 적은 이름을 쓴다. */
-    static String exerciseName(List<WorkoutSession> sessions) {
-        return displayName(sessions.getFirst().exercises().getFirst());
-    }
-
-    private static String displayName(Exercise exercise) {
-        return exercise.standardName() != null ? exercise.standardName() : exercise.name();
     }
 
     /** 합계에서 빠진 세트 수 */
@@ -116,7 +79,7 @@ record ReportResponse(
 
         static ExerciseTotal of(List<WorkoutSession> sessions) {
             WorkoutSummary summary = WorkoutSummary.of(sessions);
-            return new ExerciseTotal(exerciseName(sessions),
+            return new ExerciseTotal(SessionGroups.exerciseName(sessions),
                     summary.successfulSets(), summary.successfulReps(), summary.volumeKg());
         }
     }
@@ -125,7 +88,7 @@ record ReportResponse(
             @Schema(nullable = true) BodyPart bodyPart, int successfulSets, int successfulReps, BigDecimal volumeKg) {
 
         static List<BodyPartTotal> of(List<WorkoutSession> sessions) {
-            return splitBy(sessions, exercise -> ExerciseNames.bodyPart(displayName(exercise))).entrySet().stream()
+            return SessionGroups.byBodyPart(sessions).entrySet().stream()
                     .sorted(Map.Entry.comparingByKey(Comparator.nullsLast(Comparator.naturalOrder())))
                     .map(entry -> {
                         WorkoutSummary summary = WorkoutSummary.of(entry.getValue());
