@@ -176,7 +176,7 @@ final class LineReader {
 
     /** 앞 종목의 세트로 보이지만 값을 읽지 못한 줄 */
     private static Entry unreadableSet(boolean hasWeight) {
-        return new Entry(null, new Reading.Unreadable(ReasonCode.UNKNOWN_NOTATION), false, hasWeight, Set.of(), null);
+        return new Entry(null, false, new Reading.Unreadable(ReasonCode.UNKNOWN_NOTATION), false, hasWeight, Set.of(), null);
     }
 
     private static DateHeading readDate(String line) {
@@ -375,7 +375,9 @@ final class LineReader {
         Integer setNumber = tokens.size() > 1 && tokens.getFirst().label() == Label.SETS
                 && tokens.getFirst().number().compareTo(BigDecimal.valueOf(SetReader.MAX_SETS_PER_LINE)) <= 0
                 ? tokens.getFirst().number().intValue() : null;
-        return new Entry(name.isEmpty() ? null : name, reading, warmup, hasWeight, units, setNumber);
+        boolean nameUnsure = !name.isEmpty() && !measured && reading instanceof Reading.Unreadable
+                && !KNOWN_EXERCISE.matcher(name).find();
+        return new Entry(name.isEmpty() ? null : name, nameUnsure, reading, warmup, hasWeight, units, setNumber);
     }
 
     /**

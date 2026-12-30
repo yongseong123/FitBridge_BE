@@ -296,6 +296,10 @@ final class MemoReader {
     }
 
     private static ExerciseGroup addEntry(Section section, ExerciseGroup current, Line line, Entry entry) {
+        if (entry.nameUnsure()) {
+            line.reject(LineKind.SET, ReasonCode.UNKNOWN_NOTATION);
+            return null;
+        }
         ExerciseGroup group = current;
         if (entry.name() != null && (current == null || !current.name.equals(entry.name()))) {
             group = section.startGroup(entry.name());

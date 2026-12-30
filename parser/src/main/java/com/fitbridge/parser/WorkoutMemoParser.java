@@ -8,7 +8,7 @@ import java.util.Map;
 public final class WorkoutMemoParser {
 
     /** 해석 규칙의 버전. 같은 메모의 결과가 달라지는 변경이면 올린다. */
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.2.1";
 
     /** 한 번에 해석하는 메모 전체에서 펼칠 수 있는 세트 수 */
     public static final int MAX_SETS = 5000;

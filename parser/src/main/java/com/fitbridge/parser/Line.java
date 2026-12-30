@@ -72,7 +72,7 @@ final class Line {
         Reading reading = answer.equals("REPS_PER_SET")
                 ? SetReader.read(List.of(reps(heading.month()), new Token(Type.COMMA, Label.NONE, null, ","), reps(heading.day())))
                 : new Reading.Unreadable(ReasonCode.REPS_MISSING);
-        entry = new Entry(null, reading, false, false, Set.of(), null);
+        entry = new Entry(null, false, reading, false, false, Set.of(), null);
     }
 
     private static Token reps(int value) {

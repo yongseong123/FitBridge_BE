@@ -36,15 +36,16 @@ sealed interface LineContent {
     /**
      * 세트를 적은 줄.
      *
-     * @param name      줄에 적힌 종목 이름. 없으면 {@code null}
-     * @param reading   세트를 읽은 결과
-     * @param warmup    워밍업 표시가 있는지
-     * @param hasWeight 중량으로 볼 수 있는 숫자가 있는지. 해석하지 못해도 뒤의 세트에 앞의 중량을 잇지 않는 데 쓴다
-     * @param units     직접 적힌 중량 단위
-     * @param setNumber 줄 맨 앞에 적힌 세트 수. {@code 1세트 60kg 10회}처럼 순번일 수도 있다
+     * @param name       줄에 적힌 종목 이름. 없으면 {@code null}
+     * @param nameUnsure 이름이 종목인지 알 수 없고 뜻 모를 숫자만 있어, 다음 세트의 종목으로 쓰면 안 되는지
+     * @param reading    세트를 읽은 결과
+     * @param warmup     워밍업 표시가 있는지
+     * @param hasWeight  중량으로 볼 수 있는 숫자가 있는지. 해석하지 못해도 뒤의 세트에 앞의 중량을 잇지 않는 데 쓴다
+     * @param units      직접 적힌 중량 단위
+     * @param setNumber  줄 맨 앞에 적힌 세트 수. {@code 1세트 60kg 10회}처럼 순번일 수도 있다
      */
-    record Entry(String name, Reading reading, boolean warmup, boolean hasWeight, Set<Unit> units, Integer setNumber)
-            implements LineContent {
+    record Entry(String name, boolean nameUnsure, Reading reading, boolean warmup, boolean hasWeight, Set<Unit> units,
+            Integer setNumber) implements LineContent {
     }
 
     /** 숫자 없이 글만 있는 줄. */

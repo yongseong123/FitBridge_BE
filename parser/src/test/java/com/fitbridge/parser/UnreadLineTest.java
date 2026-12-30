@@ -31,6 +31,39 @@ class UnreadLineTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"무슨 말인지 모르는 줄 99", "새로 산 신발 270", "사물함 12, 34"})
+    @DisplayName("종목인지 알 수 없는 글과 뜻 모를 숫자만 있는 줄을 다음 세트의 종목 이름으로 쓰지 않는다")
+    void doesNotNameExercise(String line) {
+        ParsedMemo result = parse("벤치프레스\n60kg 10회\n" + line + "\n70kg 5회\n풀업 5회", Map.of());
+
+        assertThat(sets(result)).containsExactly("벤치프레스 10@60", "풀업 5");
+        assertThat(result.lines().get(3).verdict()).isEqualTo(Verdict.UNPARSED);
+        assertThat(result.lines().get(4).reason()).isEqualTo(ReasonCode.NO_EXERCISE);
+    }
+
+    @Test
+    @DisplayName("날짜 뒤에 종목인지 알 수 없는 글과 숫자가 있어도 날짜는 읽고, 그 글을 종목 이름으로 쓰지 않는다")
+    void keepsDateBeforeUnsureName() {
+        ParsedMemo result = parser.parse(new Memo("memo-1", "2026-12-21 헬스장 3호점\n60kg 10회\n벤치 60kg 8회"),
+                LocalDate.of(2026, 12, 29), Map.of());
+
+        assertThat(sets(result)).containsExactly("벤치 8@60");
+        assertThat(result.sessions().getFirst().date()).isEqualTo(LocalDate.of(2026, 12, 21));
+        assertThat(result.lines().get(1).reason()).isEqualTo(ReasonCode.NO_EXERCISE);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            스쿼트 99;70kg 5회      | 스쿼트 5@70
+            페이스풀 20kg;15회      | 페이스풀 15@20
+            페이스풀 3세트;20kg 15회 3세트 | 페이스풀 15@20
+            """)
+    @DisplayName("아는 종목이거나 단위를 함께 적었으면 다음 세트의 종목 이름으로 쓴다")
+    void keepsNamedExercise(String memo, String expected) {
+        assertThat(sets(parse(memo.replace(';', '\n'), Map.of()))).isNotEmpty().containsOnly(expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"~~스쿼트~~", "- [ ] 스쿼트"})
     @DisplayName("기록하지 못한 제목 다음의 세트를 그 앞의 제목에 넣지 않는다")
     void doesNotUseEarlierTitle(String line) {
