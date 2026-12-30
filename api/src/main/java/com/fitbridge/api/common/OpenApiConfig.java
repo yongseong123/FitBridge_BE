@@ -5,13 +5,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class OpenApiConfig {
+
+    private static final String BEARER = "bearer";
+
+    /** 접근 토큰을 헤더로 받는다고 알린다. 로그인이 필요 없는 API는 각 메서드에서 뺀다. */
+    @Bean
+    OpenAPI describeLogin() {
+        return new OpenAPI()
+                .components(new Components().addSecuritySchemes(BEARER, new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+                .addSecurityItem(new SecurityRequirement().addList(BEARER));
+    }
 
     /** 화면의 타입을 이 문서에서 만들므로, 실제로 주고받는 형식과 같게 맞춘다. */
     @Bean

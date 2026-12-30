@@ -14,6 +14,23 @@ public class ApiException extends RuntimeException {
         this.code = code;
     }
 
+    public static ApiException invalid(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message);
+    }
+
+    /** 없는 것과 다른 사용자의 것을 구분하지 않는다. */
+    public static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "찾을 수 없습니다.");
+    }
+
+    public static ApiException unauthenticated() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "로그인이 필요합니다.");
+    }
+
+    public static ApiException conflict(String code, String message) {
+        return new ApiException(HttpStatus.CONFLICT, code, message);
+    }
+
     HttpStatus status() {
         return status;
     }

@@ -1,0 +1,13 @@
+# Google 로그인. SPRING_PROFILES_ACTIVE=google로 켠다. 값이 하나라도 없으면 서버가 시작되지 않는다.
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            # 이메일은 받지 않는다.
+            scope: openid, profile
+            # 요청이 화면 서버를 거쳐 오므로 접속 주소를 추측하지 않고 고정한다. Google에 등록한 주소와 같아야 한다.
+            redirect-uri: ${fitbridge.web-url}/api/v1/auth/callback/google
