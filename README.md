@@ -368,6 +368,7 @@ $env:GOOGLE_CLIENT_SECRET = '클라이언트 보안 비밀번호'
 FitBridge_BE/
 ├─ compose.yaml             로컬 개발용 MySQL
 ├─ Dockerfile               배포용 API 이미지
+├─ load-test/               배포 서버와 같은 메모리에서 하는 부하 시험 (k6)
 ├─ parser/                  메모 변환 규칙 (Spring에 의존하지 않는 Java 모듈)
 │  └─ src/
 │     ├─ main/java/com/fitbridge/parser/

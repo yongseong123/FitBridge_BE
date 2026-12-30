@@ -1,4 +1,4 @@
-// 상태 확인 주소로 API와 DB 연결을 함께 확인한다. 기능이 생기면 실제 API를 부르는 시나리오를 추가한다.
+// 상태 확인 주소로 API와 DB 연결을 함께 확인한다. 메모 해석이나 저장 요청은 부르지 않는다.
 import http from 'k6/http'
 import { check, sleep } from 'k6'
 
