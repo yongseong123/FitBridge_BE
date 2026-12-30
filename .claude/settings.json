@@ -6,7 +6,7 @@
   "permissions": {
     "deny": [
       "Read(**/.env)",
-      "Read(**/.env.local)",
+      "Read(**/.env.*)",
       "Read(**/application-local.yml)",
       "Read(**/application-local.properties)"
     ]

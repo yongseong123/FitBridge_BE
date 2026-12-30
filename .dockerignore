@@ -10,4 +10,10 @@
 **/build
 **/bin
 **/application-local.*
+**/application-secret.*
 **/.env*
+**/client_secret*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
