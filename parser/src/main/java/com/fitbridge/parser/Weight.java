@@ -11,8 +11,8 @@ public record Weight(BigDecimal value, Unit unit) {
 
     private static final BigDecimal KG_PER_LB = new BigDecimal("0.45359237");
 
-    /** 합계를 낼 때만 쓰는 환산값. 반올림하지 않는다. */
-    BigDecimal inKg() {
+    /** 합계를 내거나 단위가 다른 중량을 견줄 때만 쓰는 환산값. 반올림하지 않는다. */
+    public BigDecimal inKg() {
         return unit == Unit.LB ? value.multiply(KG_PER_LB) : value;
     }
 
