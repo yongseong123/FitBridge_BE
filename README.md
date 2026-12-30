@@ -140,7 +140,7 @@ flowchart TB
   end
 
   subgraph group["2. 앞뒤를 보고 묶기 · MemoReader"]
-    date["날짜로 나누기<br/>Section"] --> exercise["종목으로 나누기<br/>ExerciseGroup"]
+    date["날짜로 나누기<br/>DateSplitter"] --> exercise["종목으로 나누기<br/>ExerciseGroup"]
     exercise --> fill["중량과 단위 이어받기<br/>적힌 세트 수와 비교"]
     fill --> sameday["같은 날짜가 두 번인지 확인"]
   end
@@ -322,6 +322,7 @@ erDiagram
 | 저장 | MySQL 8.4, Spring Data JPA(운동 기록 읽기), JDBC(쓰기와 나머지 테이블), Flyway | 적용됨 |
 | 로그인 | Spring Security, JWT, Google 로그인(OAuth2) | 적용됨 |
 | 테스트 | JUnit 6, AssertJ, MockMvc, Testcontainers | 적용됨 |
+| 부하 시험 | k6 | 적용됨 (상태 확인 주소만) |
 | 실행 환경 | Docker, Docker Compose | 적용됨 |
 | 상태 확인 | Spring Boot Actuator | 적용됨 |
 | CI | GitHub Actions | 적용됨 |
@@ -422,7 +423,7 @@ API를 배포할 때는 다음 환경 변수를 넣습니다.
 - [x] **B. 첫 사용자용 버전** — Google 로그인, TXT·MD 파일, 개인 규칙, 승인 저장, 재가져오기, 주간·월간 통계, CSV, 화면 연결
 - [ ] **1차 배포** — 메모리와 첫 응답 시간 확인, 배포된 주소와 실제 휴대폰에서 전체 기능 확인
 - [ ] **C. 편의 기능** — Android 공유, iPhone 단축어, 수요가 확인된 외부 형식
-- [ ] **D. 확장 후보** — 상세 통계, 결산 이미지, OCR, 선택적 AI 보조
+- [ ] **D. 확장 후보** — 종목별 상세 통계, 결산 이미지, OCR, 선택적 AI 보조
 
 ## 테스트 데이터
 
