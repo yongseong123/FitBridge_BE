@@ -21,9 +21,13 @@ public record DateRange(LocalDate start, LocalDate end) {
 
     /** DB와 계산이 다룰 수 있는 날짜인지 확인한다. */
     public static LocalDate requireSupported(LocalDate date) {
-        if (date.getYear() < 1900 || date.getYear() > 2999) {
+        if (!isSupported(date)) {
             throw ApiException.invalid("1900년부터 2999년까지의 날짜를 쓸 수 있습니다.");
         }
         return date;
+    }
+
+    public static boolean isSupported(LocalDate date) {
+        return date.getYear() >= 1900 && date.getYear() <= 2999;
     }
 }

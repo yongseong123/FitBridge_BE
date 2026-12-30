@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
 
 import com.fitbridge.api.ApiTest;
@@ -37,7 +38,35 @@ class ReportsTest extends ApiTest {
                           "days": [
                             { "date": "2026-12-21", "successfulSets": 3, "successfulReps": 26, "volumeKg": 1360.0 },
                             { "date": "2026-12-23", "successfulSets": 6, "successfulReps": 48, "volumeKg": 1350.0 }
-                          ]
+                          ],
+                          "bodyParts": [
+                            { "bodyPart": "CHEST", "successfulSets": 3, "successfulReps": 26, "volumeKg": 1360.0 },
+                            { "bodyPart": "BACK", "successfulSets": 6, "successfulReps": 48, "volumeKg": 1350.0 }
+                          ],
+                          "exercises": [
+                            { "name": "벤치프레스", "successfulSets": 3, "successfulReps": 26, "volumeKg": 1360.0 },
+                            { "name": "랫풀다운", "successfulSets": 3, "successfulReps": 30, "volumeKg": 1350.0 },
+                            { "name": "풀업", "successfulSets": 3, "successfulReps": 18, "volumeKg": 0.0 }
+                          ],
+                          "reps": {
+                            "ranges": [
+                              { "minReps": 0, "maxReps": 5, "sets": 1 },
+                              { "minReps": 6, "maxReps": 12, "sets": 8 },
+                              { "minReps": 13, "maxReps": null, "sets": 0 }
+                            ],
+                            "setsWithoutReps": 0
+                          },
+                          "trend": [
+                            { "start": "2026-11-02", "end": "2026-11-08", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-11-09", "end": "2026-11-15", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-11-16", "end": "2026-11-22", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-11-23", "end": "2026-11-29", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-11-30", "end": "2026-12-06", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-12-07", "end": "2026-12-13", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-12-14", "end": "2026-12-20", "successfulSets": 0, "successfulReps": 0, "volumeKg": 0.0 },
+                            { "start": "2026-12-21", "end": "2026-12-27", "successfulSets": 9, "successfulReps": 74, "volumeKg": 2710.0 }
+                          ],
+                          "progress": null
                         }
                         """, JsonCompareMode.STRICT));
         assertThat(weekly(userId, "2026-12-21").get("totals"))
@@ -94,6 +123,86 @@ class ReportsTest extends ApiTest {
         assertThat(report.get("days")).isEmpty();
     }
 
+    @Test
+    @DisplayName("부위와 종목은 표준 이름으로 묶고, 모르는 종목도 빼지 않고 알린다")
+    void groupsByBodyPartAndExercise() throws Exception {
+        long userId = newUser();
+        save(userId, Map.of(), """
+                2026-12-21
+                벤치 60kg 10회 2세트
+                힙 어덕션 40kg 15회
+                2026-12-22
+                벤치프레스 70kg 5회
+                힙어덕션 40kg 10회
+                플랭크 60초
+                스쿼트 100kg 1회 실패
+                """);
+
+        JsonNode report = weekly(userId, "2026-12-21");
+        assertThat(rows(report.get("bodyParts"), "bodyPart"))
+                .containsExactly("CHEST 3 1550.0", "LEGS 0 0.0", "CORE 1 0.0", "null 2 1000.0");
+        assertThat(rows(report.get("exercises"), "name"))
+                .containsExactly("벤치프레스 3 1550.0", "힙 어덕션 2 1000.0", "플랭크 1 0.0", "스쿼트 0 0.0");
+        assertThat(report.get("reps").get("setsWithoutReps").asInt()).isEqualTo(1);
+        assertThat(report.get("reps").get("ranges").valueStream().map(range -> range.get("sets").asInt()))
+                .containsExactly(1, 3, 1);
+    }
+
+    @Test
+    @DisplayName("월간은 최근 6개월의 추이, 지난달과 견줄 누적 합계, 자주 한 종목의 최고 중량을 함께 준다")
+    void reportsMonthlyProgress() throws Exception {
+        long userId = newUser();
+        save(userId, Map.of(), """
+                2026-06-30
+                벤치프레스 200kg 1회
+                2026-07-01
+                벤치프레스 50kg 10회
+                2026-11-10
+                벤치프레스 60kg 10회
+                스쿼트 100kg 5회
+                2026-12-01
+                벤치프레스 60kg 10회, 154.5lb 5회
+                벤치프레스 90kg 1회 실패
+                딥스 10회
+                2026-12-31
+                벤치프레스 65kg 10회
+                데드리프트 120kg 5회
+                """);
+
+        JsonNode report = monthly(userId, "2026-12");
+        assertThat(report.get("trend").valueStream().map(period ->
+                period.get("start").asString() + "~" + period.get("end").asString() + " " + period.get("successfulSets")))
+                .containsExactly("2026-07-01~2026-07-31 1", "2026-08-01~2026-08-31 0", "2026-09-01~2026-09-30 0",
+                        "2026-10-01~2026-10-31 0", "2026-11-01~2026-11-30 2", "2026-12-01~2026-12-31 5");
+
+        JsonNode progress = report.get("progress");
+        JsonNode cumulative = progress.get("cumulative");
+        assertThat(cumulative).hasSize(31);
+        assertThat(cumulative.get(0).get("successfulSets").asInt()).isEqualTo(3);
+        assertThat(cumulative.get(29).get("volumeKg")).isEqualTo(cumulative.get(0).get("volumeKg"));
+        assertThat(cumulative.get(30).get("volumeKg")).isEqualTo(report.get("totals").get("volumeKg"));
+        assertThat(progress.get("previousCumulative")).hasSize(30);
+        assertThat(progress.get("previousCumulative").get(8).get("successfulSets").asInt()).isZero();
+        assertThat(progress.get("previousCumulative").get(29).get("volumeKg").decimalValue()).isEqualByComparingTo("1100");
+
+        assertThat(progress.get("topWeights")).as("한 번만 한 종목과 중량이 없는 종목은 변화를 보일 수 없다").hasSize(1);
+        JsonNode bench = progress.get("topWeights").get(0);
+        assertThat(bench.get("name").asString()).isEqualTo("벤치프레스");
+        assertThat(bench.get("days").valueStream().map(day -> day.get("date").asString() + " "
+                + day.get("weight").get("value").decimalValue().stripTrailingZeros().toPlainString()
+                + day.get("weight").get("unit").asString() + " " + day.get("weightKg")))
+                .containsExactly("2026-07-01 50KG 50.0", "2026-11-10 60KG 60.0", "2026-12-01 154.5LB 70.1",
+                        "2026-12-31 65KG 65.0");
+    }
+
+    @Test
+    @DisplayName("다룰 수 없는 날짜부터는 추이에 넣지 않는다")
+    void limitsTrendToSupportedDates() throws Exception {
+        assertThat(monthly(newUser(), "1900-01").get("trend")).hasSize(1);
+        assertThat(monthly(newUser(), "1900-01").get("progress").get("previousCumulative")).isEmpty();
+        assertThat(weekly(newUser(), "1900-01-15").get("trend")).hasSize(3);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"weekly", "weekly?start=", "weekly?start=2026-02-30", "weekly?start=0001-01-01",
             "weekly?start=2999-12-31", "monthly", "monthly?month=2026-13", "monthly?month=9999-12"})
@@ -112,5 +221,11 @@ class ReportsTest extends ApiTest {
 
     private static int reps(JsonNode report) {
         return report.get("totals").get("successfulReps").asInt();
+    }
+
+    private static List<String> rows(JsonNode items, String name) {
+        return items.valueStream()
+                .map(item -> item.get(name).asString("null") + " " + item.get("successfulSets") + " " + item.get("volumeKg"))
+                .toList();
     }
 }
