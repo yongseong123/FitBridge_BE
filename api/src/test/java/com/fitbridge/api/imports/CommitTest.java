@@ -1,10 +1,12 @@
 package com.fitbridge.api.imports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.fitbridge.api.ApiTest;
@@ -85,6 +89,56 @@ class CommitTest extends ApiTest {
             assertThat(rule.get("questionKey").asString()).isEqualTo(SLASH);
             assertThat(rule.get("choice").asString()).isEqualTo("REPS_PER_SET");
         });
+    }
+
+    @Test
+    @DisplayName("여러 날짜를 한 번에 저장하고, 고치고, 취소해도 DB에 보내는 명령 수가 날짜 수만큼 늘지 않는다")
+    void writesManyDaysTogether() throws Exception {
+        long userId = newUser();
+        int days = 100;
+
+        long before = writes();
+        JsonNode created = save(userId, Map.of(), manyDays(days, 60));
+        assertThat(writes() - before).as("저장").isLessThan(days / 2);
+        assertThat(created.get("changes")).hasSize(days);
+        assertThat(count("workout_sets")).isEqualTo(days * 3);
+
+        before = writes();
+        JsonNode updated = save(userId, Map.of(), manyDays(days, 62));
+        assertThat(writes() - before).as("수정").isLessThan(days / 2);
+        assertThat(updated.get("changes")).hasSize(days)
+                .allSatisfy(change -> assertThat(change.get("changeType").asString()).isEqualTo("UPDATED"));
+        assertThat(count("workout_sets")).isEqualTo(days * 3);
+        assertThat(weights()).containsExactly(62);
+
+        before = writes();
+        undo(userId, updated);
+        assertThat(weights()).containsExactly(60);
+        undo(userId, created);
+        assertThat(writes() - before).as("취소").isLessThan(days / 2);
+        assertThat(count("workout_sessions")).isZero();
+    }
+
+    private static String manyDays(int days, int weight) {
+        LocalDate first = LocalDate.of(2026, 1, 1);
+        return IntStream.range(0, days)
+                .mapToObj(day -> first.plusDays(day) + "\n벤치프레스 " + weight + "kg 10회 2세트\n풀업 8회")
+                .collect(Collectors.joining("\n"));
+    }
+
+    private void undo(long userId, JsonNode saved) throws Exception {
+        call(userId, delete("/api/v1/imports/" + saved.get("importId"))).andExpect(status().isNoContent());
+    }
+
+    private List<Integer> weights() {
+        return jdbc.sql("select distinct weight_value from workout_sets where weight_value is not null")
+                .query(Integer.class).list();
+    }
+
+    /** 지금까지 DB가 받은 넣기, 고치기, 지우기 명령의 수. 여러 줄을 한 명령으로 넣으면 한 번으로 센다. */
+    private long writes() {
+        return jdbc.sql("show global status where Variable_name in ('Com_insert', 'Com_update', 'Com_delete')")
+                .query((row, number) -> row.getLong("Value")).list().stream().mapToLong(Long::longValue).sum();
     }
 
     // ---- 재전송 (B-08)

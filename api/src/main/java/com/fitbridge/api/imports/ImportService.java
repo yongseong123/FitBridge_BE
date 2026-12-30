@@ -2,8 +2,9 @@ package com.fitbridge.api.imports;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import com.fitbridge.api.imports.CommitRequest.Decision;
 import com.fitbridge.api.imports.ImportHistory.Batch;
 import com.fitbridge.api.imports.ImportHistory.Change;
 import com.fitbridge.api.imports.ImportHistory.ChangeType;
+import com.fitbridge.api.imports.ImportHistory.NewChange;
 import com.fitbridge.api.imports.ImportHistory.Status;
 import com.fitbridge.api.rules.Rule;
 import com.fitbridge.api.rules.RuleSet;
@@ -26,6 +28,8 @@ import com.fitbridge.api.rules.Rules;
 import com.fitbridge.api.workouts.SavedSession;
 import com.fitbridge.api.workouts.SavedSessions;
 import com.fitbridge.api.workouts.SessionContent;
+import com.fitbridge.api.workouts.SessionWriter;
+import com.fitbridge.api.workouts.SessionWriter.NewSession;
 import com.fitbridge.parser.ParsedMemo;
 import com.fitbridge.parser.Question;
 import com.fitbridge.parser.WorkoutMemoParser;
@@ -48,16 +52,18 @@ class ImportService {
     private final Rules rules;
     private final Users users;
     private final SavedSessions sessions;
+    private final SessionWriter writer;
     private final ImportHistory history;
     private final JsonMapper json;
     private final TransactionTemplate transaction;
 
     ImportService(MemoInterpreter interpreter, Rules rules, Users users, SavedSessions sessions,
-            ImportHistory history, JsonMapper json, PlatformTransactionManager transactions) {
+            SessionWriter writer, ImportHistory history, JsonMapper json, PlatformTransactionManager transactions) {
         this.interpreter = interpreter;
         this.rules = rules;
         this.users = users;
         this.sessions = sessions;
+        this.writer = writer;
         this.history = history;
         this.json = json;
         this.transaction = new TransactionTemplate(transactions);
@@ -168,23 +174,33 @@ class ImportService {
             check(userId, decision, saved.getOrDefault(chosen.get(decision.sessionKey()).date(), List.of()));
         }
         rejectSaved(decisions, found, saved);
+        Map<LocalDate, Integer> lastSequence = new HashMap<>();
+        saved.forEach((date, day) -> day.forEach(session -> lastSequence.merge(date, session.sequence(), Math::max)));
+        List<NewSession> created = new ArrayList<>();
+        Map<Long, SessionContent> replaced = new HashMap<>();
+        Map<Long, String> previous = new HashMap<>();
         for (Decision decision : decisions) {
             WorkoutSession session = chosen.get(decision.sessionKey());
             SessionContent content = SessionContent.of(session);
-            List<SavedSession> day = saved.computeIfAbsent(session.date(), date -> new ArrayList<>());
             if (decision.action() == Action.CREATE) {
-                int sequence = day.stream().map(SavedSession::sequence).max(Comparator.naturalOrder()).orElse(0) + 1;
-                SavedSession created = sessions.create(userId, session.date(), sequence, content);
-                day.add(created);
-                history.addChange(importId, created.id(), session.date(), ChangeType.CREATED, session.key(), null);
+                created.add(new NewSession(
+                        session.date(), lastSequence.merge(session.date(), 1, Integer::sum), content));
             } else {
-                SavedSession target = target(day, decision).orElseThrow();
+                SavedSession target = target(saved.get(session.date()), decision).orElseThrow();
                 SessionContent before = target.content();
-                sessions.replace(target, requireWithinLimit(before.updatedBy(content)));
-                history.addChange(importId, target.id(), session.date(), ChangeType.UPDATED, session.key(),
-                        json.writeValueAsString(before));
+                replaced.put(target.id(), requireWithinLimit(before.updatedBy(content)));
+                previous.put(target.id(), json.writeValueAsString(before));
             }
         }
+        Iterator<Long> createdIds = writer.create(userId, created).iterator();
+        writer.replace(userId, replaced);
+        history.addChanges(importId, decisions.stream().map(decision -> {
+            LocalDate date = chosen.get(decision.sessionKey()).date();
+            return decision.action() == Action.CREATE
+                    ? new NewChange(createdIds.next(), date, ChangeType.CREATED, decision.sessionKey(), null)
+                    : new NewChange(decision.targetSessionId(), date, ChangeType.UPDATED, decision.sessionKey(),
+                            previous.get(decision.targetSessionId()));
+        }).toList());
     }
 
     /** 메모에 없는 종목을 남기므로 고칠 때마다 기록이 커질 수 있다. */
@@ -281,14 +297,11 @@ class ImportService {
                 throw ApiException.conflict("IMPORT_CHANGED_LATER",
                         "이후에 고친 기록이 있어 취소할 수 없습니다. 나중 가져오기부터 취소해 주세요.");
             }
-            for (Change change : changes) {
-                if (change.type() == ChangeType.CREATED) {
-                    sessions.delete(userId, change.sessionId());
-                } else {
-                    sessions.replace(sessions.find(userId, change.sessionId()).orElseThrow(),
-                            json.readValue(change.previousSession(), SessionContent.class));
-                }
-            }
+            writer.delete(userId, changes.stream()
+                    .filter(change -> change.type() == ChangeType.CREATED).map(Change::sessionId).toList());
+            writer.replace(userId, changes.stream().filter(change -> change.type() == ChangeType.UPDATED)
+                    .collect(Collectors.toMap(Change::sessionId,
+                            change -> json.readValue(change.previousSession(), SessionContent.class))));
             history.markUndone(userId, importId);
         });
     }

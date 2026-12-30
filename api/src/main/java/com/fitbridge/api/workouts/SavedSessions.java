@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 저장한 운동 기록을 사용자별로 읽고 쓴다. 트랜잭션은 부르는 쪽에서 시작한다. */
+/** 저장한 운동 기록을 사용자별로 읽는다. 트랜잭션은 부르는 쪽에서 시작한다. */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
 public class SavedSessions {
@@ -40,22 +40,5 @@ public class SavedSessions {
 
     public Optional<SavedSession> find(long userId, long sessionId) {
         return repository.findByIdAndUserId(sessionId, userId);
-    }
-
-    public SavedSession create(long userId, LocalDate date, int sequence, SessionContent content) {
-        return repository.save(new SavedSession(userId, date, sequence, content));
-    }
-
-    /** 종목과 세트를 모두 바꾸고 버전을 올린다. */
-    public void replace(SavedSession session, SessionContent content) {
-        session.clear();
-        // 새 줄을 먼저 넣으면 같은 순서 번호가 겹치므로, 지우기를 먼저 보낸다.
-        repository.flush();
-        session.fill(content);
-        repository.flush();
-    }
-
-    public void delete(long userId, long sessionId) {
-        repository.delete(sessionId, userId);
     }
 }

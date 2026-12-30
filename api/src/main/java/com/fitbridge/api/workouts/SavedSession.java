@@ -1,8 +1,6 @@
 package com.fitbridge.api.workouts;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,67 +8,40 @@ import com.fitbridge.parser.Exercise;
 import com.fitbridge.parser.Weight;
 import com.fitbridge.parser.WorkoutSession;
 import com.fitbridge.parser.WorkoutSet;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** 저장한 운동 기록. 하루 중 한 번의 운동이다. */
+/** 저장한 운동 기록. 하루 중 한 번의 운동이다. 읽을 때만 쓰고, 쓰기는 {@link SessionWriter}가 한다. */
 @Entity
+@Immutable
 @Table(name = "workout_sessions")
 public class SavedSession {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(updatable = false)
     private long userId;
 
-    @Column(updatable = false)
     private LocalDate workoutDate;
 
-    @Column(name = "sequence_no", updatable = false)
+    @Column(name = "sequence_no")
     @JdbcTypeCode(SqlTypes.SMALLINT)
     private int sequence;
 
-    @Version
     private int version;
 
-    private Instant updatedAt;
-
-    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "session")
     @OrderBy("position")
     private List<SavedExercise> exercises = new ArrayList<>();
 
     protected SavedSession() {
-    }
-
-    SavedSession(long userId, LocalDate workoutDate, int sequence, SessionContent content) {
-        this.userId = userId;
-        this.workoutDate = workoutDate;
-        this.sequence = sequence;
-        fill(content);
-    }
-
-    /** 종목과 세트를 채운다. 하위 테이블만 바뀌면 버전이 오르지 않으므로 수정 시각을 함께 바꾼다. */
-    final void fill(SessionContent content) {
-        for (ExerciseContent exercise : content.exercises()) {
-            exercises.add(new SavedExercise(this, exercises.size() + 1, exercise));
-        }
-        updatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    void clear() {
-        exercises.clear();
     }
 
     public long id() {

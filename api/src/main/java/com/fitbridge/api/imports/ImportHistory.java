@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -20,10 +21,14 @@ class ImportHistory {
 
     private static final int MAX_LISTED = 50;
 
-    private final JdbcClient jdbc;
+    private static final int BATCH_SIZE = 1000;
 
-    ImportHistory(JdbcClient jdbc) {
+    private final JdbcClient jdbc;
+    private final JdbcTemplate batch;
+
+    ImportHistory(JdbcClient jdbc, JdbcTemplate batch) {
         this.jdbc = jdbc;
+        this.batch = batch;
     }
 
     enum Status {
@@ -44,6 +49,10 @@ class ImportHistory {
      */
     record Change(Long sessionId, LocalDate date, ChangeType type, String sessionKey, String previousSession,
             boolean changedLater) {
+    }
+
+    /** @param previousSession 고치기 전 내용(JSON). 새로 만들었으면 {@code null} */
+    record NewChange(long sessionId, LocalDate date, ChangeType type, String sessionKey, String previousSession) {
     }
 
     record ImportItem(long importId, Status status, Instant createdAt, int changeCount) {
@@ -80,13 +89,18 @@ class ImportHistory {
         return jdbc.sql("select last_insert_id()").query(Long.class).single();
     }
 
-    void addChange(long importId, long sessionId, LocalDate date, ChangeType type, String sessionKey, String previous) {
-        jdbc.sql("""
+    void addChanges(long importId, List<NewChange> changes) {
+        batch.batchUpdate("""
                 insert into import_changes
                     (import_batch_id, session_id, workout_date, change_type, source_key, previous_session)
-                values (:importId, :sessionId, :date, :type, :key, :previous)
-                """).param("importId", importId).param("sessionId", sessionId).param("date", date)
-                .param("type", type.name()).param("key", sessionKey).param("previous", previous).update();
+                values (?, ?, ?, ?, ?, ?)""", changes, BATCH_SIZE, (row, change) -> {
+            row.setLong(1, importId);
+            row.setLong(2, change.sessionId);
+            row.setObject(3, change.date);
+            row.setString(4, change.type.name());
+            row.setString(5, change.sessionKey);
+            row.setString(6, change.previousSession);
+        });
     }
 
     /** 부르기 전에 가져오기가 이 사용자의 것인지 확인한다. */

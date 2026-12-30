@@ -9,21 +9,20 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@Immutable
 @Table(name = "workout_sets")
 class SavedSet {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -51,17 +50,6 @@ class SavedSet {
     private boolean warmup;
 
     protected SavedSet() {
-    }
-
-    SavedSet(SavedExercise exercise, int position, SetContent content) {
-        this.exercise = exercise;
-        this.position = position;
-        this.outcome = content.outcome();
-        this.reps = content.reps();
-        this.durationSeconds = content.durationSeconds();
-        this.weightValue = content.weight();
-        this.weightUnit = content.unit();
-        this.warmup = content.warmup();
     }
 
     SetContent content() {
