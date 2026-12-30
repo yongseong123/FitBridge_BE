@@ -64,11 +64,29 @@ sealed interface LineContent {
     record Total(BigDecimal value, Token.Label label) implements LineContent {
     }
 
-    /** 기록에서 빼는 줄. */
-    record Excluded(LineKind kind, ReasonCode reason) implements LineContent {
+    /**
+     * 기록에서 빼는 줄.
+     *
+     * @param endsExercise 다른 종목을 적은 줄일 수 있어, 다음 세트를 앞 종목에 넣으면 안 되는지
+     */
+    record Excluded(LineKind kind, ReasonCode reason, boolean endsExercise) implements LineContent {
+
+        Excluded(LineKind kind, ReasonCode reason) {
+            this(kind, reason, false);
+        }
     }
 
-    /** 종류를 알 수 없는 줄. */
-    record Unreadable(LineKind kind, ReasonCode reason) implements LineContent {
+    /**
+     * 종류를 알 수 없는 줄.
+     *
+     * @param endsExercise 다른 종목을 적은 줄일 수 있어, 다음 세트를 앞 종목에 넣으면 안 되는지
+     */
+    record Unreadable(LineKind kind, ReasonCode reason, boolean endsExercise) implements LineContent {
+    }
+
+    /** 다음 세트를 앞 종목에 넣으면 안 되는 줄인지 */
+    default boolean isEndOfExercise() {
+        return this instanceof Excluded excluded && excluded.endsExercise()
+                || this instanceof Unreadable unreadable && unreadable.endsExercise();
     }
 }

@@ -110,7 +110,7 @@ record PreviewResponse(
 
         static QuestionItem of(String documentId, Question question) {
             return new QuestionItem(question.key(), question.type(), question.message(),
-                    question.lineNumbers().stream().map(number -> new LineRef(documentId, number)).toList(),
+                    question.lines().stream().map(line -> new LineRef(line.memoId(), line.number())).toList(),
                     question.choices().stream().map(choice -> new Choice(choice.value(), choice.label())).toList(),
                     question.selected());
         }

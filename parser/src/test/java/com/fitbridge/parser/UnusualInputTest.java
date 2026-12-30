@@ -25,7 +25,7 @@ class UnusualInputTest {
 
     /** 무작위로 섞을 줄 */
     private static final List<String> LINES = List.of(
-            "", "2026-12-21", "2026-12-21", "2026-12-28 하체", "12/22", "12/23 등", "1/1", "12.24", "화요일", "2026-02-30",
+            "", "2026-12-21", "2026-12-21", "2026-12-28 하체", "12/22", "12/23 등", "1/1", "12.24", "화요일", "2026-02-30", "0001-01-01",
             "벤치프레스", "특수기구", "가슴", "스쿼트 5세트", "벤치 60kg", "풀업", "벤치 60kg 10회 3세트", "스쿼트 60 10 3",
             "60 10", "60x10", "10 10 8", "60x10x3", "60kg 10 3", "60kg 10 10", "60kgx10x3", "7/6/5", "10/8", "12회", "8회 2세트", "70lb", "80kg", "60kg 1(실패) 1", "풀업 10회 7세트 = 80",
             "총 30회", "총 5세트", "총 볼륨 1000kg", "플랭크 60초", "90초", "휴식 90초", "다음주 80kg", "조금 힘들었음",
@@ -76,7 +76,7 @@ class UnusualInputTest {
                 Question question = questions.get(line.questionKey());
                 assertThat(question).as("%s: %s", input, line).isNotNull();
                 assertThat(question.selected()).as("%s: %s", input, line).isNull();
-                assertThat(question.lineNumbers()).contains(line.number());
+                assertThat(question.lines()).contains(new LineRef(line.memoId(), line.number()));
             } else if (line.verdict() == Verdict.READY) {
                 ready.add(line.number());
             }
@@ -125,7 +125,8 @@ class UnusualInputTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"휴식 ", "1", "9 ", "1,", "1/", "(", "가슴 ", ".", "- ", "각 ", "60kg ", "\uE000도", "운동 시간"})
+    @ValueSource(strings = {"휴식 ", "1", "9 ", "1,", "1/", "(", "가슴 ", ".", "- ", "각 ", "60kg ", "\uE000도", "운동 시간",
+            "> ", "*가", " *가", "~~가", "_"})
     @DisplayName("같은 글자가 길게 반복돼도 빨리 끝난다")
     void handlesRepeatedText(String part) {
         String line = part.repeat(500 / part.length());

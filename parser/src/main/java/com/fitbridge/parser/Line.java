@@ -13,6 +13,7 @@ import java.util.Set;
 /** 해석 중인 줄. 앞뒤 줄과 답을 보면서 판정을 바꿔 간다. */
 final class Line {
 
+    final String memoId;
     final int number;
     final String text;
     final LineContent content;
@@ -20,8 +21,8 @@ final class Line {
     final Set<String> questionKeys = new LinkedHashSet<>();
 
     LocalDate date;
-    /** 사용자의 답으로 해석을 정했는지 */
-    boolean answered;
+    /** 해석을 정한 사용자의 답이나 규칙. 없으면 {@code null} */
+    private ResolvedBy evidence;
     /** {@link Verdict#READY}일 때만 기록에 들어가는 세트 */
     List<WorkoutSet> sets = List.of();
 
@@ -31,7 +32,8 @@ final class Line {
     private ReasonCode reason;
     private String pendingKey;
 
-    Line(int number, String text, LineContent content) {
+    Line(String memoId, int number, String text, LineContent content) {
+        this.memoId = memoId;
         this.number = number;
         this.text = text;
         this.content = content;
@@ -51,13 +53,22 @@ final class Line {
         return verdict;
     }
 
+    ResolvedBy evidence() {
+        return evidence;
+    }
+
+    /** 이 줄의 해석을 정한 답을 남긴다. 여러 개면 가장 약한 근거를 남긴다. */
+    void decidedBy(ResolvedBy used) {
+        evidence = evidence == null ? used : evidence.weaker(used);
+    }
+
     /** {@code 12/10}이 날짜가 아니라는 답에 따라 세트로 바꾼다. */
     void useSlashAnswer(String answer, DateHeading heading) {
         if (answer.equals(Question.EXCLUDE)) {
             exclude(LineKind.SET, ReasonCode.EXCLUDED_BY_USER);
             return;
         }
-        answered = true;
+        decidedBy(ResolvedBy.ANSWER);
         Reading reading = answer.equals("REPS_PER_SET")
                 ? SetReader.read(List.of(reps(heading.month()), new Token(Type.COMMA, Label.NONE, null, ","), reps(heading.day())))
                 : new Reading.Unreadable(ReasonCode.REPS_MISSING);
@@ -105,6 +116,6 @@ final class Line {
     }
 
     MemoLine toMemoLine() {
-        return new MemoLine(number, text, kind, verdict, reason, pendingKey, date);
+        return new MemoLine(memoId, number, text, kind, verdict, reason, pendingKey, date);
     }
 }

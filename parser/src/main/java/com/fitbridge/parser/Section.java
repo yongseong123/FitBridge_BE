@@ -7,6 +7,7 @@ import com.fitbridge.parser.Question.Choice;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** 날짜 줄 하나와 그 아래의 줄. */
 final class Section {
@@ -25,6 +26,7 @@ final class Section {
     record WrittenTotal(Line line, Total total, ExerciseGroup group, int groupCount) {
     }
 
+    final String memoId;
     /** 날짜 줄. 첫 날짜보다 앞이면 {@code null} */
     final Line header;
     final LocalDate date;
@@ -38,7 +40,8 @@ final class Section {
     int sequence = 1;
     Section mergeInto;
 
-    Section(Line header, LocalDate date, State state) {
+    Section(String memoId, Line header, LocalDate date, State state) {
+        this.memoId = memoId;
         this.header = header;
         this.date = date;
         this.state = state;
@@ -66,7 +69,7 @@ final class Section {
     }
 
     /** {@code 총 70회}를 바로 앞 종목이나 그날 전체의 기록과 비교한다. */
-    void checkTotals(Questions questions, String memoId) {
+    void checkTotals(Questions questions) {
         for (WrittenTotal written : totals) {
             ExerciseGroup group = written.group;
             if (group == null || written.total.value() == null || !group.isSettled()) {
@@ -136,11 +139,11 @@ final class Section {
         }
     }
 
-    List<Exercise> exercises() {
+    /** @param aliases 정리한 종목 이름별 표준 이름 */
+    List<Exercise> exercises(Map<String, String> aliases) {
         return groups.stream()
-                .map(group -> new Exercise(group.name, group.linesWithSets().stream()
-                        .flatMap(line -> line.sets.stream())
-                        .toList()))
+                .map(group -> new Exercise(memoId, group.name, ExerciseNames.standardName(group.name, aliases),
+                        group.linesWithSets().stream().flatMap(line -> line.sets.stream()).toList()))
                 .filter(exercise -> !exercise.sets().isEmpty())
                 .toList();
     }

@@ -23,7 +23,10 @@ import java.util.regex.Pattern;
 final class ExerciseGroup {
 
     /** 이 종목의 중량은 든 무게가 아니라 도와준 무게다 */
-    private static final Pattern ASSISTED = Pattern.compile("어시스트|assist", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ASSISTED = Pattern.compile("어시스트|assist|보조(?!\\s*운동)", Pattern.CASE_INSENSITIVE);
+    /** 맨몸으로 하는 종목에서는 {@code -20kg}의 {@code -}가 목록 기호가 아니라 도와준 무게일 수 있다 */
+    private static final Pattern BODYWEIGHT = Pattern.compile("풀\\s*업|턱걸이|친\\s*업|딥스|pull\\s*-?up|chin\\s*-?up|dips", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MAYBE_NEGATIVE = Pattern.compile("^-\\d");
 
     final String name;
     /** 세트를 적은 줄 */
@@ -48,7 +51,8 @@ final class ExerciseGroup {
             Entry entry = line.entry();
             boolean maybeSetNumber = numbered && entry.setNumber() != null && entry.setNumber() > 1;
             // 1세트, 2세트로 시작하는 줄이 이어지면 2세트가 순번인지 개수인지 알 수 없다.
-            boolean assistedWeight = entry.hasWeight() && ASSISTED.matcher(name).find();
+            boolean assistedWeight = entry.hasWeight() && (ASSISTED.matcher(name).find()
+                    || BODYWEIGHT.matcher(name).find() && MAYBE_NEGATIVE.matcher(LineReader.normalize(line.text)).find());
             Reading reading = maybeSetNumber || assistedWeight ? new Unreadable(ReasonCode.UNKNOWN_NOTATION) : entry.reading();
             readings.put(line, answer(line, reading, questions, memoId));
         }
@@ -77,7 +81,7 @@ final class ExerciseGroup {
                 line.review(LineKind.SET, ambiguous.type(), key);
                 return ambiguous;
             }
-            line.answered = true;
+            line.decidedBy(questions.evidence(key));
             if (answer.equals(Question.EXCLUDE)) {
                 line.exclude(LineKind.SET, ReasonCode.EXCLUDED_BY_USER);
                 return ambiguous;
@@ -143,7 +147,7 @@ final class ExerciseGroup {
                     withoutWeight.add(line);
                 }
                 carrying |= sets.values().stream().anyMatch(value -> value.weight() != null);
-            } else if (line.entry().hasWeight()) {
+            } else if (hidesWeight(line)) {
                 carrying = true;
             }
         }
@@ -178,18 +182,25 @@ final class ExerciseGroup {
                     }
                 }
                 case Ambiguous ambiguous -> {
-                    if (line.entry().hasWeight()) {
+                    // 7/6/5도 답하기 전에는 세트별 중량일 수 있다.
+                    if (line.entry().hasWeight() || ambiguous.type() == QuestionType.SLASH_MEANING) {
                         boolean pending = line.verdict() == Verdict.REVIEW;
                         carried = new Carried(null, true, pending ? line : null);
                     }
                 }
                 case Unreadable unreadable -> {
-                    if (line.entry().hasWeight()) {
+                    if (hidesWeight(line)) {
                         carried = new Carried(null, true, null);
                     }
                 }
             }
         }
+    }
+
+    /** 중량을 적었지만 어느 세트의 것인지 확정하지 못한 줄인지. {@code 70/80/90}을 중량이라고 답한 줄도 해당한다. */
+    private boolean hidesWeight(Line line) {
+        return line.entry().hasWeight()
+                || readings.get(line) instanceof Unreadable unreadable && unreadable.reason() == ReasonCode.REPS_MISSING;
     }
 
     /** 세트가 있거나 확인하면 세트가 될 마지막 줄의 위치. 없으면 -1 */
@@ -242,13 +253,17 @@ final class ExerciseGroup {
     }
 
     private ResolvedBy resolvedBy(Line line, WrittenWeight weight, boolean inherited) {
-        if (line.answered) {
-            return ResolvedBy.ANSWER;
-        }
-        if (weight != null && weight.unit() == null && unit == null) {
+        if (isDefaultUnit(weight)) {
             return ResolvedBy.DEFAULT;
         }
+        if (line.evidence() != null) {
+            return line.evidence();
+        }
         return inherited || weight != null && weight.unit() == null ? ResolvedBy.GROUP : ResolvedBy.EXPLICIT;
+    }
+
+    private boolean isDefaultUnit(WrittenWeight weight) {
+        return weight != null && weight.unit() == null && unit == null;
     }
 
     private void askTrailingWeight(Line trailing, List<Line> withoutWeight, Questions questions, String memoId) {
@@ -268,10 +283,11 @@ final class ExerciseGroup {
             targets.forEach(line -> line.review(QuestionType.TRAILING_WEIGHT, key));
         } else if (answer.equals("APPLY_TO_PREVIOUS")) {
             trailing.accept(LineKind.SET);
+            ResolvedBy evidence = isDefaultUnit(written) ? ResolvedBy.DEFAULT : ResolvedBy.ANSWER;
             for (Line line : withoutWeight) {
                 line.sets = line.sets.stream()
                         .map(set -> set.weight() != null ? set : new WorkoutSet(set.lineNumber(), set.outcome(),
-                                set.reps(), set.durationSeconds(), weight, set.warmup(), ResolvedBy.ANSWER))
+                                set.reps(), set.durationSeconds(), weight, set.warmup(), set.resolvedBy().weaker(evidence)))
                         .toList();
             }
         } else if (answer.equals("KEEP_WITHOUT_WEIGHT")) {

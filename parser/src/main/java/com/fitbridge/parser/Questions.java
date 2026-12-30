@@ -6,33 +6,44 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 메모를 해석하면서 나온 질문과 사용자의 답. */
+/** 메모를 해석하면서 나온 질문과 사용자의 답. 함께 해석하는 메모끼리 같이 쓴다. */
 final class Questions {
 
     private static final Choice EXCLUDE = new Choice(Question.EXCLUDE, "기록하지 않음");
 
     private final Map<String, String> answers;
+    private final Map<String, String> rules;
     private final Map<String, Asked> asked = new LinkedHashMap<>();
 
-    Questions(Map<String, String> answers) {
+    Questions(Map<String, String> answers, Map<String, String> rules) {
         this.answers = answers;
+        this.rules = rules;
     }
 
     /**
-     * 질문을 등록하고 고른 답을 돌려준다.
+     * 질문을 등록하고 고른 답을 돌려준다. 이번에 답하지 않았으면 저장한 규칙을 쓴다.
      *
-     * @return 선택지 값. 답하지 않았거나 선택지에 없는 답이면 {@code null}
+     * @return 선택지 값. 답과 규칙이 없거나 선택지에 없는 값이면 {@code null}
      */
     String ask(Line line, String key, QuestionType type, String sample, List<Choice> choices) {
         Asked question = asked.computeIfAbsent(key, newKey -> {
             List<Choice> all = new ArrayList<>(choices);
             all.add(EXCLUDE);
-            String answer = answers.get(newKey);
-            boolean valid = all.stream().anyMatch(choice -> choice.value().equals(answer));
-            return new Asked(type, message(type, sample), all, valid ? answer : null);
+            String answer = validOrNull(all, answers.get(newKey));
+            String rule = answer != null ? null : validOrNull(all, rules.get(newKey));
+            return new Asked(type, message(type, sample), all, answer != null ? answer : rule, rule != null);
         });
         line.questionKeys.add(key);
         return question.selected;
+    }
+
+    private static String validOrNull(List<Choice> choices, String answer) {
+        return choices.stream().anyMatch(choice -> choice.value().equals(answer)) ? answer : null;
+    }
+
+    /** 답한 질문의 근거 */
+    ResolvedBy evidence(String key) {
+        return asked.get(key).byRule ? ResolvedBy.USER_RULE : ResolvedBy.ANSWER;
     }
 
     QuestionType type(String key) {
@@ -41,16 +52,17 @@ final class Questions {
 
     /** 질문을 처음 나온 줄 순서로 돌려준다. 적용할 줄이 없어진 질문은 뺀다. */
     List<Question> inLineOrder(List<Line> lines) {
-        Map<String, List<Integer>> lineNumbers = new LinkedHashMap<>();
+        Map<String, List<LineRef>> refs = new LinkedHashMap<>();
         for (Line line : lines) {
             for (String key : line.questionKeys) {
-                lineNumbers.computeIfAbsent(key, newKey -> new ArrayList<>()).add(line.number);
+                refs.computeIfAbsent(key, newKey -> new ArrayList<>()).add(new LineRef(line.memoId, line.number));
             }
         }
         List<Question> result = new ArrayList<>();
-        lineNumbers.forEach((key, numbers) -> {
+        refs.forEach((key, targets) -> {
             Asked question = asked.get(key);
-            result.add(new Question(key, question.type, question.message, numbers, question.choices, question.selected));
+            result.add(new Question(key, question.type, question.message, targets, question.choices,
+                    question.selected, question.byRule));
         });
         return result;
     }
@@ -67,6 +79,6 @@ final class Questions {
         };
     }
 
-    private record Asked(QuestionType type, String message, List<Choice> choices, String selected) {
+    private record Asked(QuestionType type, String message, List<Choice> choices, String selected, boolean byRule) {
     }
 }

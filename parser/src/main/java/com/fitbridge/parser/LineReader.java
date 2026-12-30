@@ -26,13 +26,25 @@ final class LineReader {
 
     static final int MAX_LENGTH = 500;
 
+    /** 운동 날짜로 받아들이는 연도. 잘못 적은 연도를 그대로 저장하지 않는다 */
+    static final int MIN_YEAR = 1900;
+    static final int MAX_YEAR = 2999;
+
     private static final int FLAGS = Pattern.CASE_INSENSITIVE;
 
+    /** Markdown 인용 기호 */
+    private static final Pattern QUOTE_MARK = Pattern.compile("^(?:>\\s*)+");
+    /** {@code **벤치**}, {@code *벤치*}처럼 글을 꾸미는 기호. {@code 60*10*3}의 곱셈은 건드리지 않는다 */
+    private static final Pattern STRONG_MARK = Pattern.compile("\\*\\*|__|`");
+    private static final Pattern EMPHASIS_MARK = Pattern.compile("(?<!\\S)([*_])(?![\\s\\d*_])([^*_]*[^\\s*_])\\1(?!\\S)");
+    /** 줄을 그어 지웠거나, 체크하지 않은 칸인지 목록 기호인지 알 수 없는 □로 시작하는 줄 */
+    private static final Pattern UNCERTAIN = Pattern.compile("~~[^~]+~~|^□");
+    private static final Pattern UNCERTAIN_MARK = Pattern.compile("~~|^□+");
     /** 목록 기호와 Markdown 제목. {@code 1. 60kg}의 1은 목록 번호로 보고 {@code 12.5kg}은 건드리지 않는다. */
     private static final Pattern LIST_MARK = Pattern.compile(
             "^(?:[-*+•·▪◦‣○●■✓✔☑①-⑳]\\s*|#{1,6}\\s+|\\[x]\\s*|\\d{1,2}\\)\\s*"
-                    + "|\\d{1,2}\\.\\s+(?=\\D|\\d+(?:\\.\\d+)?\\s*(?:kg|lb)))+", FLAGS);
-    private static final Pattern UNCHECKED = Pattern.compile("^(?:[-*]\\s*)?(?:\\[\\s?]|☐)");
+                    + "|\\d{1,2}\\.\\s+(?=\\D|\\d+(?:\\.\\d+)?\\s*(?:kg|lb|회|개|세트|초|분)))+", FLAGS);
+    private static final Pattern UNCHECKED = Pattern.compile("^(?:\\[\\s?]|☐)+");
 
     private static final Pattern FULL_DATE = Pattern.compile(
             "^[\\[(<]?(\\d{4})\\s*(?:[-./]|년)\\s*(\\d{1,2})\\s*(?:[-./]|월)\\s*(\\d{1,2})(?!\\d)\\s*일?[.\\])>]?(.*)$");
@@ -126,15 +138,45 @@ final class LineReader {
 
     /** @param text {@link #normalize}한 줄. 비어 있지 않다 */
     static LineContent read(String text) {
-        if (UNCHECKED.matcher(text).find()) {
-            return new Excluded(LineKind.PLAN, ReasonCode.PLAN);
+        String plain = STRONG_MARK.matcher(QUOTE_MARK.matcher(text).replaceFirst("")).replaceAll("");
+        plain = EMPHASIS_MARK.matcher(plain).replaceAll("$2").strip();
+        String line = LIST_MARK.matcher(plain).replaceFirst("").strip();
+        if (UNCHECKED.matcher(line).find()) {
+            return withhold(read(UNCHECKED.matcher(line).replaceFirst("").strip()), true);
         }
-        String line = LIST_MARK.matcher(text).replaceFirst("").replace("**", "").strip();
+        if (UNCERTAIN.matcher(line).find()) {
+            return withhold(read(UNCERTAIN_MARK.matcher(line).replaceAll("").strip()), false);
+        }
         if (line.isEmpty()) {
             return new Excluded(LineKind.NOTE, ReasonCode.NOTE);
         }
         DateHeading date = readDate(line);
         return date != null ? date : readRecord(line);
+    }
+
+    /**
+     * 하지 않았거나 지운 줄. 기록하지 않지만, 날짜나 종목이었다면 다음 줄이 그 앞의 날짜나 종목으로 읽히지 않게 한다.
+     *
+     * @param content 표시를 떼고 읽은 내용
+     * @param planned 체크하지 않은 항목인지. 아니면 지웠는지 기록인지 알 수 없는 줄이다
+     */
+    private static LineContent withhold(LineContent content, boolean planned) {
+        if (content instanceof DateHeading) {
+            return new DateHeading(Form.UNSUPPORTED, null, 0, 0, null);
+        }
+        if (!planned && content instanceof Entry entry && entry.name() == null) {
+            return unreadableSet(entry.hasWeight());
+        }
+        boolean endsExercise = content instanceof Text || content instanceof Entry entry && entry.name() != null
+                || content.isEndOfExercise();
+        return planned
+                ? new Excluded(LineKind.PLAN, ReasonCode.PLAN, endsExercise)
+                : new Unreadable(LineKind.UNKNOWN, ReasonCode.UNKNOWN_NOTATION, endsExercise);
+    }
+
+    /** 앞 종목의 세트로 보이지만 값을 읽지 못한 줄 */
+    private static Entry unreadableSet(boolean hasWeight) {
+        return new Entry(null, new Reading.Unreadable(ReasonCode.UNKNOWN_NOTATION), false, hasWeight, Set.of(), null);
     }
 
     private static DateHeading readDate(String line) {
@@ -209,7 +251,14 @@ final class LineReader {
     /** 날짜와 같은 줄에 적힌 운동 기록. {@code 가슴 1시간}처럼 부위와 시간만 있으면 제목으로 본다. */
     private static Entry entryAfterDate(String rest) {
         String text = WEEKDAY.matcher(rest).replaceFirst("").strip();
-        if (text.isEmpty() || !(readRecord(text) instanceof Entry entry)) {
+        if (text.isEmpty()) {
+            return null;
+        }
+        LineContent content = readRecord(text);
+        if (content instanceof Unreadable unreadable && unreadable.kind() == LineKind.SET) {
+            return unreadableSet(true);
+        }
+        if (!(content instanceof Entry entry)) {
             return null;
         }
         boolean label = entry.name() == null || BODY_PART.matcher(entry.name()).matches();
@@ -219,7 +268,8 @@ final class LineReader {
 
     private static LineContent readRecord(String original) {
         if (PLAN.matcher(original).find()) {
-            return new Excluded(LineKind.PLAN, ReasonCode.PLAN);
+            boolean title = KNOWN_EXERCISE.matcher(original).find() && original.chars().noneMatch(Character::isDigit);
+            return new Excluded(LineKind.PLAN, ReasonCode.PLAN, title);
         }
         String line = CHALLENGED.matcher(original).replaceAll("");
         if (REST_WORD.matcher(line).find()) {
@@ -229,7 +279,7 @@ final class LineReader {
                 return new Excluded(LineKind.REST, ReasonCode.REST);
             }
             if (REST_WORD.matcher(line).find()) {
-                return new Unreadable(LineKind.SET, ReasonCode.UNKNOWN_NOTATION);
+                return readEntry(line, false);
             }
             line = NAME_EDGE.matcher(line).replaceAll("").strip();
         }
@@ -239,7 +289,7 @@ final class LineReader {
         if (PERSONAL_NOTE.matcher(line).find() && !KNOWN_EXERCISE.matcher(line).find()) {
             return new Excluded(LineKind.NOTE, ReasonCode.NOTE);
         }
-        return line.chars().anyMatch(Character::isDigit) ? readEntry(line) : readText(line);
+        return line.chars().anyMatch(Character::isDigit) ? readEntry(line, true) : readText(line);
     }
 
     private static Total readTotal(String line) {
@@ -258,7 +308,7 @@ final class LineReader {
         }
         if (line.contains("실패")) {
             // 어느 세트가 실패했는지 알 수 없지만 기록을 바꾸는 말이라 일반 문장으로 넘기지 않는다.
-            return new Unreadable(LineKind.NOTE, ReasonCode.UNKNOWN_NOTATION);
+            return new Unreadable(LineKind.NOTE, ReasonCode.UNKNOWN_NOTATION, KNOWN_EXERCISE.matcher(line).find());
         }
         String name = text.replaceAll("^[\\[<]|[\\]>:]$", "").strip();
         if (BODY_PART.matcher(name).matches()) {
@@ -277,10 +327,8 @@ final class LineReader {
         return last >= '가' && last <= '힣' && (last - '가') % 28 == 16 && last != '햄' && last != '암';
     }
 
-    private static LineContent readEntry(String line) {
-        if (NEGATIVE.matcher(line).find()) {
-            return new Unreadable(LineKind.SET, ReasonCode.UNKNOWN_NOTATION);
-        }
+    /** @param readable 세트의 값으로 확정해도 되는 줄인지. 아니면 어느 종목의 줄인지만 본다 */
+    private static LineContent readEntry(String line, boolean readable) {
         boolean warmup = WARMUP.matcher(line).find();
         String text = warmup ? WARMUP.matcher(line).replaceAll(" ") : line;
         text = SEAT.matcher(text).replaceAll(" ");
@@ -293,8 +341,13 @@ final class LineReader {
             String name = cleanName(text);
             return name.isEmpty() ? new Excluded(LineKind.NOTE, ReasonCode.NOTE) : readText(name);
         }
-        String name = NAME_SUFFIX.matcher(cleanName(text.substring(0, start.start()))).replaceFirst("");
+        String prefix = text.substring(0, start.start());
+        String name = NAME_SUFFIX.matcher(cleanName(prefix)).replaceFirst("");
         List<Token> tokens = Token.split(text.substring(start.start()));
+        int bracket = openBracket(prefix, text);
+        if (!readable || bracket >= 0 || NEGATIVE.matcher(line).find()) {
+            return unreadable(bracket >= 0 ? cleanName(prefix.substring(0, bracket)) : name, tokens);
+        }
         Reading reading = SetReader.read(tokens);
 
         boolean measured = tokens.stream().anyMatch(Token::isLabelled);
@@ -310,10 +363,9 @@ final class LineReader {
         if (WHOLE_WORKOUT.matcher(name).matches() && tokens.stream().allMatch(token -> token.label() == Label.SECONDS)) {
             return new Excluded(LineKind.NOTE, ReasonCode.NOTE);
         }
-        // 풀업 (보조 20kg) 8회처럼 괄호 안에서 숫자가 시작되면 세트의 값이 아닐 수 있다.
-        boolean insideBracket = name.chars().filter(c -> c == '(').count() != name.chars().filter(c -> c == ')').count();
-        if (insideBracket || SENTENCE.matcher(name).find()) {
-            return new Unreadable(LineKind.SET, ReasonCode.UNKNOWN_NOTATION);
+        boolean unmatched = name.chars().filter(c -> c == '(').count() != name.chars().filter(c -> c == ')').count();
+        if (unmatched || SENTENCE.matcher(name).find()) {
+            return unreadable(name, tokens);
         }
 
         Set<Unit> units = EnumSet.noneOf(Unit.class);
@@ -324,6 +376,30 @@ final class LineReader {
                 && tokens.getFirst().number().compareTo(BigDecimal.valueOf(SetReader.MAX_SETS_PER_LINE)) <= 0
                 ? tokens.getFirst().number().intValue() : null;
         return new Entry(name.isEmpty() ? null : name, reading, warmup, hasWeight, units, setNumber);
+    }
+
+    /**
+     * {@code 풀업 (보조 20kg) 8회}처럼 숫자가 괄호 안의 글에 이어지면 세트의 값이 아닐 수 있다.
+     *
+     * @return 그런 괄호의 위치. 줄 전체를 묶은 괄호이거나 {@code (60kg)}처럼 숫자만 묶었으면 -1
+     */
+    private static int openBracket(String prefix, String text) {
+        int open = prefix.lastIndexOf('(');
+        boolean closed = open < prefix.lastIndexOf(')');
+        boolean wholeLine = open == 0 && text.endsWith(")");
+        boolean hasWord = open >= 0 && prefix.substring(open).chars().anyMatch(Character::isLetter);
+        return closed || wholeLine || !hasWord ? -1 : open;
+    }
+
+    /** 값을 읽지 못한 세트. 다른 종목의 이름이 있으면 그 종목이 시작된 것으로 본다. */
+    private static LineContent unreadable(String name, List<Token> tokens) {
+        boolean exercise = KNOWN_EXERCISE.matcher(name).find()
+                || !name.isEmpty() && !SENTENCE.matcher(name).find() && !REST_WORD.matcher(name).find();
+        if (exercise) {
+            return new Unreadable(LineKind.SET, ReasonCode.UNKNOWN_NOTATION, true);
+        }
+        return unreadableSet(tokens.stream().anyMatch(token ->
+                token.number() != null && (token.label() == Label.NONE || token.label().unit() != null)));
     }
 
     private static boolean hasWrittenWeight(Reading reading) {
@@ -365,8 +441,12 @@ final class LineReader {
     }
 
     private static LocalDate date(String year, String month, String day) {
+        int yearNumber = Integer.parseInt(year);
+        if (yearNumber < MIN_YEAR || yearNumber > MAX_YEAR) {
+            return null;
+        }
         try {
-            return LocalDate.of(Integer.parseInt(year), Integer.parseInt(month), Integer.parseInt(day));
+            return LocalDate.of(yearNumber, Integer.parseInt(month), Integer.parseInt(day));
         } catch (DateTimeException e) {
             return null;
         }

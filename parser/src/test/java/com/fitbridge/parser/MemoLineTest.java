@@ -15,6 +15,7 @@ class MemoLineTest {
     private static final String TEXT = "어깨가 조금 뻐근함";
 
     private final MemoLine line = new MemoLine(
+            "memo-1",
             3, TEXT, LineKind.NOTE, Verdict.EXCLUDED, ReasonCode.NOTE, null, null);
 
     @Test

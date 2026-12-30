@@ -336,7 +336,7 @@ class NotationTest {
         assertThat(before.sessions()).isEmpty();
         Question question = onlyQuestion(before);
         assertThat(question.key()).isEqualTo("NUMBER_ORDER:N N N");
-        assertThat(question.lineNumbers()).containsExactly(2, 3);
+        assertThat(question.lines()).extracting(LineRef::number).containsExactly(2, 3);
         assertThat(question.selected()).isNull();
         assertReviewed(before, question, 2, 3);
 
@@ -429,7 +429,7 @@ class NotationTest {
         ParsedMemo before = parse(memo);
 
         Question question = onlyQuestion(before);
-        assertThat(question.lineNumbers()).containsExactly(2, 4);
+        assertThat(question.lines()).extracting(LineRef::number).containsExactly(2, 4);
         assertThat(before.sessions()).isEmpty();
         ParsedMemo after = parse(memo, question.key(), "REPS_PER_SET");
         assertThat(sets(after)).isEqualTo("8 10 12 10@60kg 8@60kg 6@60kg");
@@ -584,7 +584,7 @@ class NotationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"12.22 등", "26.12.22", "261222 등", "2026-13-45", "화요일", "2일차", "12-22 등", "1/2 스쿼트",
-            "25일", "25일(금) 하체", "25일 하체", "Dec 25", "Dec 25 (Fri)"})
+            "25일", "25일(금) 하체", "25일 하체", "Dec 25", "Dec 25 (Fri)", "0026-12-22", "3026-12-22"})
     @DisplayName("날짜로 보이지만 읽지 못한 줄 아래의 기록을 앞 날짜에 붙이지 않는다")
     void doesNotAttachToPreviousDate(String heading) {
         ParsedMemo result = parse(DAY + "벤치 60kg 10회\n" + heading + "\n스쿼트 80kg 5회");
@@ -673,7 +673,7 @@ class NotationTest {
     private static void assertReviewed(ParsedMemo result, Question question, Integer... lineNumbers) {
         assertThat(result.lines().stream().filter(line -> question.key().equals(line.questionKey())).map(MemoLine::number))
                 .containsExactly(lineNumbers);
-        assertThat(question.lineNumbers()).containsExactly(lineNumbers);
+        assertThat(question.lines()).extracting(LineRef::number).containsExactly(lineNumbers);
     }
 
     private static MemoLine lastLine(ParsedMemo result) {

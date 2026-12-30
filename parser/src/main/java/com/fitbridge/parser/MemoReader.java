@@ -21,10 +21,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
-/** 메모 한 개를 해석하는 동안의 상태. 줄을 날짜와 종목으로 묶고, 답하지 않은 질문이 있는 줄은 기록에서 뺀다. */
+/**
+ * 메모 한 개를 해석하는 동안의 상태. 줄을 날짜와 종목으로 묶고, 답하지 않은 질문이 있는 줄은 기록에서 뺀다.
+ *
+ * <p>여러 메모를 함께 해석할 때는 질문을 같이 쓰고, 같은 날짜가 두 번 나오는지도 모든 메모를 통틀어 본다.
+ */
 final class MemoReader {
 
     private static final int YEAR_CHOICES = 5;
+
+    /** {@code 12/10}이 날짜인지 세트인지 묻는 질문 */
+    static final String DATE_OR_VALUES = "SLASH_MEANING:M/D";
 
     private final Memo memo;
     private final LocalDate referenceDate;
@@ -32,46 +39,66 @@ final class MemoReader {
     private final List<Line> lines = new ArrayList<>();
     private final List<Section> sections = new ArrayList<>();
 
-    MemoReader(Memo memo, LocalDate referenceDate, Map<String, String> answers) {
+    private MemoReader(Memo memo, LocalDate referenceDate, Questions questions) {
         this.memo = memo;
         this.referenceDate = referenceDate;
-        this.questions = new Questions(answers);
+        this.questions = questions;
     }
 
-    ParsedMemo read() {
-        readLines();
+    static ParsedMemo read(List<Memo> memos, LocalDate referenceDate, Map<String, String> answers, UserRules rules) {
+        Questions questions = new Questions(answers, rules.choices());
+        List<Line> lines = new ArrayList<>();
+        List<Section> sections = new ArrayList<>();
+        int sets = 0;
+        for (Memo memo : memos) {
+            MemoReader reader = new MemoReader(memo, referenceDate, questions);
+            sets = reader.readLines(sets);
+            reader.resolve();
+            lines.addAll(reader.lines);
+            sections.addAll(reader.sections);
+        }
+        findSameDay(sections, questions);
+        sections.forEach(section -> section.applyDate(questions));
+        return new ParsedMemo(
+                sessions(sections, rules), lines.stream().map(Line::toMemoLine).toList(), questions.inLineOrder(lines));
+    }
+
+    private void resolve() {
         splitByDate();
         for (Section section : sections) {
             splitByExercise(section);
             for (ExerciseGroup group : section.groups) {
                 group.resolve(questions, memo.id());
             }
-            section.checkTotals(questions, memo.id());
+            section.checkTotals(questions);
         }
-        findSameDay();
-        sections.forEach(section -> section.applyDate(questions));
-        return new ParsedMemo(
-                sessions(), lines.stream().map(Line::toMemoLine).toList(), questions.inLineOrder(lines));
     }
 
-    private void readLines() {
+    /**
+     * @param before 앞의 메모에서 펼친 세트 수
+     * @return 이 메모까지 펼친 세트 수
+     */
+    private int readLines(int before) {
         String[] texts = memo.content().split("\\R", -1);
-        int sets = 0;
+        int sets = before;
         for (int i = 0; i < texts.length; i++) {
             boolean tooLong = texts[i].length() > LineReader.MAX_LENGTH;
             String normalized = tooLong ? "" : LineReader.normalize(texts[i]);
+            // 합쳐진 글자를 풀면 길어질 수 있어, 저장할 이름의 길이를 넘지 않도록 한 번 더 확인한다.
+            tooLong |= normalized.length() > LineReader.MAX_LENGTH;
             if (tooLong ? texts[i].isBlank() : normalized.isEmpty()) {
                 continue;
             }
             LineContent content = tooLong
-                    ? new Unreadable(LineKind.UNKNOWN, ReasonCode.LINE_TOO_LONG) : LineReader.read(normalized);
-            Line line = new Line(i + 1, texts[i], content);
+                    ? new Unreadable(LineKind.UNKNOWN, ReasonCode.LINE_TOO_LONG, true) : LineReader.read(normalized);
+            Line line = new Line(memo.id(), i + 1, texts[i], content);
             lines.add(line);
             sets += line.entry() == null ? 0 : countSets(line.entry().reading());
             if (sets > WorkoutMemoParser.MAX_SETS) {
                 throw new TooManySetsException();
             }
         }
+        return sets;
     }
 
     private static int countSets(Reading reading) {
@@ -85,7 +112,7 @@ final class MemoReader {
     // ---- 날짜로 나누기
 
     private void splitByDate() {
-        Section current = new Section(null, null, Section.State.NO_DATE);
+        Section current = new Section(memo.id(), null, null, Section.State.NO_DATE);
         sections.add(current);
         LocalDate previous = null;
         String yearKey = null;
@@ -98,12 +125,11 @@ final class MemoReader {
             if (form == DateHeading.Form.BARE_SLASH) {
                 form = DateHeading.Form.WITHOUT_YEAR;
                 if (current.header != null && current.hasExercise()) {
-                    String key = "SLASH_MEANING:M/D";
-                    String answer = questions.ask(line, key, QuestionType.SLASH_MEANING,
+                    String answer = questions.ask(line, DATE_OR_VALUES, QuestionType.SLASH_MEANING,
                             heading.month() + "/" + heading.day(), slashDateChoices());
                     if (answer == null) {
-                        current = new Section(line, null, Section.State.PENDING);
-                        current.dateKeys.add(key);
+                        current = new Section(memo.id(), line, null, Section.State.PENDING);
+                        current.dateKeys.add(DATE_OR_VALUES);
                         sections.add(current);
                         continue;
                     }
@@ -147,7 +173,7 @@ final class MemoReader {
                 state = Section.State.DATED;
                 previous = date;
             }
-            current = new Section(line, date, state);
+            current = new Section(memo.id(), line, date, state);
             if (dependsOnYear) {
                 current.dateKeys.add(yearKey);
             }
@@ -193,6 +219,9 @@ final class MemoReader {
     }
 
     private static LocalDate dateOrNull(int year, int month, int day) {
+        if (year < LineReader.MIN_YEAR || year > LineReader.MAX_YEAR) {
+            return null;
+        }
         try {
             return LocalDate.of(year, month, day);
         } catch (DateTimeException e) {
@@ -200,7 +229,7 @@ final class MemoReader {
         }
     }
 
-    private void findSameDay() {
+    private static void findSameDay(List<Section> sections, Questions questions) {
         Map<LocalDate, Section> first = new HashMap<>();
         Map<LocalDate, Integer> count = new HashMap<>();
         for (Section section : sections) {
@@ -212,7 +241,7 @@ final class MemoReader {
                 count.put(section.date, 1);
                 continue;
             }
-            String key = "SAME_DAY_SESSION:" + memo.id() + ":" + section.date;
+            String key = "SAME_DAY_SESSION:" + section.memoId + ":" + section.date;
             String answer = questions.ask(section.header, key, QuestionType.SAME_DAY_SESSION, section.date.toString(),
                     List.of(new Choice("SEPARATE", "따로 한 운동 2회"), new Choice("MERGE", "한 번의 운동으로 합치기")));
             section.dateKeys.add(key);
@@ -252,18 +281,16 @@ final class MemoReader {
                     section.totals.add(new Section.WrittenTotal(line, total, current, section.groups.size()));
                 }
                 case Excluded excluded -> line.exclude(excluded.kind(), excluded.reason());
-                case Unreadable unreadable -> {
-                    line.reject(unreadable.kind(), unreadable.reason());
-                    if (unreadable.reason() == ReasonCode.LINE_TOO_LONG) {
-                        current = null;
-                    }
-                }
+                case Unreadable unreadable -> line.reject(unreadable.kind(), unreadable.reason());
                 case Entry entry -> current = addEntry(section, current, line, entry);
                 case DateHeading heading -> {
                     if (line.entry() != null) {
                         current = addEntry(section, current, line, line.entry());
                     }
                 }
+            }
+            if (line.content.isEndOfExercise()) {
+                current = null;
             }
         }
     }
@@ -274,7 +301,8 @@ final class MemoReader {
             group = section.startGroup(entry.name());
         }
         if (group == null) {
-            line.reject(LineKind.SET, ReasonCode.NO_EXERCISE);
+            boolean unread = entry.reading() instanceof Reading.Unreadable;
+            line.reject(LineKind.SET, unread ? ReasonCode.UNKNOWN_NOTATION : ReasonCode.NO_EXERCISE);
             return null;
         }
         group.entries.add(line);
@@ -300,6 +328,9 @@ final class MemoReader {
                 }
                 known = null;
                 maybe = null;
+            } else if (line.content.isEndOfExercise()) {
+                known = null;
+                maybe = null;
             }
         }
         return titles;
@@ -307,16 +338,18 @@ final class MemoReader {
 
     // ---- 결과
 
-    private List<WorkoutSession> sessions() {
+    private static List<WorkoutSession> sessions(List<Section> sections, UserRules rules) {
+        Map<String, String> aliases = new HashMap<>();
+        rules.aliases().forEach((name, standard) -> aliases.put(ExerciseNames.normalize(name), standard));
         Map<Section, List<Exercise>> exercises = new HashMap<>();
         for (Section section : sections) {
             if (section.state == Section.State.DATED) {
-                exercises.computeIfAbsent(section.target(), target -> new ArrayList<>()).addAll(section.exercises());
+                exercises.computeIfAbsent(section.target(), target -> new ArrayList<>()).addAll(section.exercises(aliases));
             }
         }
         return sections.stream()
                 .filter(section -> !exercises.getOrDefault(section, List.of()).isEmpty())
-                .map(section -> new WorkoutSession(memo.id() + ":" + section.header.number, section.date,
+                .map(section -> new WorkoutSession(section.memoId + ":" + section.header.number, section.date,
                         section.sequence, exercises.get(section)))
                 .toList();
     }
