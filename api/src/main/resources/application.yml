@@ -52,3 +52,7 @@ fitbridge:
   jwt:
     # 32바이트 이상. 기본값을 두지 않아, 값을 빠뜨리면 서버가 시작되지 않는다.
     secret: ${JWT_SECRET}
+  # 한 접속자가 1분에 보낼 수 있는 요청 수
+  rate-limit-per-minute: ${RATE_LIMIT_PER_MINUTE:120}
+  # 화면 서버(Vercel)가 보낸 요청인지 확인하는 값. 비어 있으면 접속자를 구분하지 못해 배포한 서버에서는 모두 함께 센다.
+  proxy-secret: ${PROXY_SECRET:}

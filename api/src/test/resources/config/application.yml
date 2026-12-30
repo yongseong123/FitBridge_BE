@@ -1,3 +1,5 @@
 fitbridge:
   jwt:
     secret: test-only-secret-test-only-secret-1234
+  # 테스트는 모두 같은 접속자라 한꺼번에 센다.
+  rate-limit-per-minute: ${RATE_LIMIT_PER_MINUTE:100000}
