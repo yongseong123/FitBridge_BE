@@ -1,7 +1,10 @@
 package com.fitbridge.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -10,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -29,6 +34,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JsonNode;
 
 /** 로그인 확인과 사용자 사이의 분리. */
 @IntegrationTest
@@ -109,7 +115,38 @@ class SecurityTest extends ApiTest {
                 }
             }
         }
-        assertThat(checked).hasSize(12);
+        assertThat(checked).hasSize(14);
+    }
+
+    @Test
+    @DisplayName("TC-22 다른 사용자의 기록, 규칙, 가져오기는 404이고 데이터가 바뀌지 않는다")
+    void hidesOtherUsersData() throws Exception {
+        long owner = newUser();
+        long other = newUser();
+        JsonNode saved = save(owner, BASELINE_ANSWERS, BASELINE);
+        long importId = saved.get("importId").asLong();
+        long sessionId = saved.get("changes").get(0).get("sessionId").asLong();
+        long ruleId = read(send(owner, post("/api/v1/rules"), Map.of(
+                "ruleType", "EXERCISE_ALIAS", "scopeKey", "벤치", "choice", "벤치프레스"))).get("id").asLong();
+        JsonNode before = workouts(owner);
+
+        expectNotFound(call(other, get("/api/v1/imports/" + importId)));
+        expectNotFound(call(other, delete("/api/v1/imports/" + importId)));
+        expectNotFound(call(other, delete("/api/v1/rules/" + ruleId)));
+        expectNotFound(send(other, put("/api/v1/rules/" + ruleId), Map.of("choice", "풀업", "version", 0)));
+        expectNotFound(commit(other, Map.of(), List.of(update("memo-1:1", sessionId, 0)),
+                "2026-12-21\n벤치프레스 100kg 1회"));
+
+        assertThat(workouts(other)).isEmpty();
+        assertThat(read(call(other, get("/api/v1/imports"))).get("imports")).isEmpty();
+        assertThat(read(call(other, get("/api/v1/rules"))).get("rules")).isEmpty();
+        assertThat(read(call(other, get("/api/v1/reports/weekly?start=2026-12-21"))).get("days")).isEmpty();
+        assertThat(call(other, get("/api/v1/workouts/export?from=2026-12-01&to=2026-12-31"))
+                .andReturn().getResponse().getContentAsString()).doesNotContain("벤치프레스");
+        assertThat(preview(other, BASELINE_ANSWERS, BASELINE).get("changes"))
+                .allMatch(change -> change.get("status").asString().equals("NEW"));
+        assertThat(workouts(owner)).isEqualTo(before);
+        assertThat(read(call(owner, get("/api/v1/rules"))).get("rules")).hasSize(1);
     }
 
     private ResultActions withToken(String token) throws Exception {
