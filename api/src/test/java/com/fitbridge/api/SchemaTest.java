@@ -41,26 +41,25 @@ class SchemaTest {
     @Test
     @DisplayName("적힌 중량과 단위를 그대로 저장한다")
     void keepsWeightAndUnit() {
-        saveSet(10, null, "72.5", "LB", "TOTAL");
+        saveSet(10, null, "72.5", "LB");
 
         assertThat(jdbc.sql("select weight_value from workout_sets").query(BigDecimal.class).single())
                 .isEqualByComparingTo("72.5");
         assertThat(jdbc.sql("select weight_unit from workout_sets").query(String.class).single()).isEqualTo("LB");
     }
 
-    @ParameterizedTest(name = "횟수 {0}, 시간 {1}, 중량 {2}, 단위 {3}, 기준 {4}")
+    @ParameterizedTest(name = "횟수 {0}, 시간 {1}, 중량 {2}, 단위 {3}")
     @CsvSource({
-            "   ,    , 60, KG, TOTAL",
-            " 10,    , 60,   , TOTAL",
-            " 10,    , 60, KG,",
-            " 10,    ,   , KG, TOTAL",
-            " 10,    , 60, ST, TOTAL",
-            " -1,    , 60, KG, TOTAL",
-            "   ,   0,   ,   ,",
+            "   ,    , 60, KG",
+            " 10,    , 60,",
+            " 10,    ,   , KG",
+            " 10,    , 60, ST",
+            " -1,    , 60, KG",
+            "   ,   0,   ,",
     })
     @DisplayName("값이 빠졌거나 맞지 않는 세트는 저장하지 않는다")
-    void rejectsInvalidSet(Integer reps, Integer seconds, String weight, String unit, String basis) {
-        assertThatThrownBy(() -> saveSet(reps, seconds, weight, unit, basis)).isInstanceOf(DataAccessException.class);
+    void rejectsInvalidSet(Integer reps, Integer seconds, String weight, String unit) {
+        assertThatThrownBy(() -> saveSet(reps, seconds, weight, unit)).isInstanceOf(DataAccessException.class);
     }
 
     @Test
@@ -75,7 +74,7 @@ class SchemaTest {
     @Test
     @DisplayName("사용자를 지우면 그 사용자의 데이터가 모두 지워진다")
     void deletesEverythingOfUser() {
-        saveSet(10, null, "60", "KG", "TOTAL");
+        saveSet(10, null, "60", "KG");
         jdbc.sql("insert into refresh_tokens (user_id, token_hash, expires_at) values (?, repeat('a', 64), '2027-01-01')")
                 .param(userId).update();
 
@@ -86,12 +85,12 @@ class SchemaTest {
         }
     }
 
-    private void saveSet(Integer reps, Integer seconds, String weight, String unit, String basis) {
+    private void saveSet(Integer reps, Integer seconds, String weight, String unit) {
         jdbc.sql("""
                 insert into workout_sets
-                    (exercise_entry_id, position, outcome, reps, duration_seconds, weight_value, weight_unit, weight_basis)
-                values (?, 1, 'SUCCESS', ?, ?, ?, ?, ?)
-                """).params(entryId, reps, seconds, weight, unit, basis).update();
+                    (exercise_entry_id, position, outcome, reps, duration_seconds, weight_value, weight_unit)
+                values (?, 1, 'SUCCESS', ?, ?, ?, ?)
+                """).params(entryId, reps, seconds, weight, unit).update();
     }
 
     private long lastId() {

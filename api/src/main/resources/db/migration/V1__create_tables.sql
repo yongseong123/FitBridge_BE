@@ -34,8 +34,7 @@ create table user_rules (
     updated_at datetime(6)  not null default (utc_timestamp(6)),
     unique key user_rules_scope_uk (user_id, rule_type, scope_key),
     constraint user_rules_user_fk foreign key (user_id) references users (id) on delete cascade,
-    constraint user_rules_type_ck check (rule_type in
-        ('SLASH_MEANING', 'NUMBER_ORDER', 'MISSING_UNIT', 'WEIGHT_BASIS', 'EXERCISE_ALIAS'))
+    constraint user_rules_type_ck check (rule_type in ('SLASH_MEANING', 'NUMBER_ORDER', 'EXERCISE_ALIAS'))
 ) default character set utf8mb4 collate utf8mb4_0900_as_cs;
 
 -- 승인해서 저장한 가져오기 한 번. 메모 원문은 넣지 않는다.
@@ -94,7 +93,6 @@ create table workout_sets (
     duration_seconds  int,
     weight_value      decimal(7, 3),
     weight_unit       varchar(2),
-    weight_basis      varchar(10),
     warmup            boolean     not null default false,
     unique key workout_sets_position_uk (exercise_entry_id, position),
     constraint workout_sets_entry_fk foreign key (exercise_entry_id) references exercise_entries (id) on delete cascade,
@@ -104,19 +102,19 @@ create table workout_sets (
     constraint workout_sets_duration_ck check (duration_seconds > 0),
     constraint workout_sets_weight_ck check (weight_value >= 0),
     constraint workout_sets_unit_ck check (weight_unit in ('KG', 'LB')),
-    constraint workout_sets_basis_ck check (weight_basis in ('TOTAL', 'PER_SIDE', 'UNKNOWN')),
     -- 횟수와 시간 중 하나는 있어야 한다. 중량만 적힌 줄은 저장하지 않는다.
     constraint workout_sets_amount_ck check (reps is not null or duration_seconds is not null),
-    -- 중량, 단위, 기준은 함께 있거나 함께 없어야 한다.
-    constraint workout_sets_weight_group_ck check (
-        (weight_value is null) = (weight_unit is null) and (weight_unit is null) = (weight_basis is null))
+    -- 중량과 단위는 함께 있거나 함께 없어야 한다.
+    constraint workout_sets_weight_group_ck check ((weight_value is null) = (weight_unit is null))
 ) default character set utf8mb4 collate utf8mb4_0900_as_cs;
 
 -- 가져오기가 만든 변경. 가져오기 취소와 재전송 응답에 쓴다.
+-- 새로 만든 기록을 취소하면 session_id가 비워지므로, 이력에 보여줄 날짜를 따로 남긴다.
 create table import_changes (
     id               bigint      not null auto_increment primary key,
     import_batch_id  bigint      not null,
     session_id       bigint,
+    workout_date     date        not null,
     change_type      varchar(10) not null,
     source_key       varchar(60) not null,
     previous_session json,
