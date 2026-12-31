@@ -54,5 +54,5 @@ fitbridge:
     secret: ${JWT_SECRET}
   # 한 접속자가 1분에 보낼 수 있는 요청 수
   rate-limit-per-minute: ${RATE_LIMIT_PER_MINUTE:120}
-  # 화면 서버(Vercel)가 보낸 요청인지 확인하는 값. 비어 있으면 접속자를 구분하지 못해 배포한 서버에서는 모두 함께 센다.
+  # 화면 서버(Vercel)가 보낸 요청인지 확인하는 값. 넣으면 화면을 거치지 않은 요청을 거절한다. 비어 있으면 거절하지 않고, 접속자도 구분하지 못한다.
   proxy-secret: ${PROXY_SECRET:}

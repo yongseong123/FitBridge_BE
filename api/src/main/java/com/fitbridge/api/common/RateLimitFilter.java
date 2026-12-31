@@ -27,6 +27,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 /**
  * 한 접속자가 1분에 보낼 수 있는 요청 수를 제한한다. 서버가 한 대라 메모리에서 센다.
  *
+ * <p>{@code PROXY_SECRET}을 넣은 서버는 화면 서버를 거치지 않은 요청을 세지 않고 거절한다. API 주소로 바로 보내면 접속자를 구분할 수
+ * 없어 제한을 피할 수 있기 때문이다.
+ *
  * <p>로그인 확인도 DB를 쓰므로 그보다 먼저 거른다.
  */
 @Component
@@ -54,7 +57,7 @@ class RateLimitFilter extends OncePerRequestFilter {
         this.proxySecret = proxySecret.getBytes(StandardCharsets.UTF_8);
         this.resolver = resolver;
         if (proxySecret.isEmpty()) {
-            log.warn("PROXY_SECRET이 없어 화면 서버를 거친 접속자를 구분하지 못합니다. 배포한 서버라면 README의 환경 변수를 확인하세요.");
+            log.warn("PROXY_SECRET이 없어 화면 서버를 거친 접속자를 구분하지 못하고, 바로 온 요청도 거절하지 않습니다. 배포한 서버라면 README의 환경 변수를 확인하세요.");
         }
     }
 
@@ -67,6 +70,11 @@ class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        if (proxySecret.length > 0 && !cameFromWebServer(request)) {
+            resolver.resolveException(request, response, null, new ApiException(
+                    HttpStatus.FORBIDDEN, "DIRECT_REQUEST", "이 주소로는 바로 요청할 수 없습니다. FitBridge 화면에서 이용해 주세요."));
+            return;
+        }
         long now = Instant.now().getEpochSecond();
         if (allows(client(request), now / WINDOW_SECONDS)) {
             chain.doFilter(request, response);
