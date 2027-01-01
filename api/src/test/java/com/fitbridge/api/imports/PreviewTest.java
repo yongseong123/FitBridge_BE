@@ -54,21 +54,21 @@ class PreviewTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {
-                          "parserVersion": "0.2.1",
+                          "parserVersion": "0.3.0",
                           "documents": [{ "documentId": "memo-1", "lines": [
-                            { "number": 1, "text": "2026-12-23 등", "kind": "DATE", "verdict": "READY", "reason": null, "questionKey": null },
-                            { "number": 2, "text": "랫풀다운 45kg 12회, 10회, 8회", "kind": "SET", "verdict": "READY", "reason": null, "questionKey": null },
+                            { "number": 1, "text": "2026-12-23 등", "kind": "DATE", "verdict": "READY", "reason": null, "questionKey": null, "leftOut": [] },
+                            { "number": 2, "text": "랫풀다운 45kg 12회, 10회, 8회", "kind": "SET", "verdict": "READY", "reason": null, "questionKey": null, "leftOut": [] },
                             { "number": 3, "text": "풀업 7/6/5", "kind": "SET", "verdict": "REVIEW",
                               "reason": { "code": "SLASH_MEANING", "message": "숫자가 세트별 횟수인지 확인해야 합니다." },
-                              "questionKey": "SLASH_MEANING:N(/N)+" },
+                              "questionKey": "SLASH_MEANING:N(/N)+", "leftOut": [] },
                             { "number": 4, "text": "휴식 90초", "kind": "REST", "verdict": "EXCLUDED",
-                              "reason": { "code": "REST", "message": "휴식 시간은 운동 기록에 넣지 않습니다." }, "questionKey": null }
+                              "reason": { "code": "REST", "message": "휴식 시간은 운동 기록에 넣지 않습니다." }, "questionKey": null, "leftOut": [] }
                           ]}],
                           "sessions": [{ "sessionKey": "memo-1:1", "date": "2026-12-23", "sequence": 1, "exercises": [
-                            { "documentId": "memo-1", "name": "랫풀다운", "standardName": "랫풀다운", "sets": [
-                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 12, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "EXPLICIT" },
-                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 10, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" },
-                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 8, "durationSeconds": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" }
+                            { "documentId": "memo-1", "name": "랫풀다운", "standardName": "랫풀다운", "bodyPart": "BACK", "titlePart": "BACK", "sets": [
+                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 12, "durationSeconds": null, "distanceMeters": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "EXPLICIT" },
+                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 10, "durationSeconds": null, "distanceMeters": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" },
+                              { "lineNumber": 2, "outcome": "SUCCESS", "reps": 8, "durationSeconds": null, "distanceMeters": null, "weight": { "value": 45, "unit": "KG" }, "warmup": false, "resolvedBy": "GROUP" }
                             ]}
                           ]}],
                           "questions": [{
@@ -105,6 +105,18 @@ class PreviewTest {
                 .andExpect(jsonPath("$.weeks[0].totals.successfulReps").value(48))
                 .andExpect(jsonPath("$.weeks[0].exclusions.setsWithoutVolume").value(3))
                 .andExpect(jsonPath("$.weeks[0].exclusions.unresolvedLines").value(0));
+    }
+
+    @Test
+    @DisplayName("기록하지 않은 말과 거리, 모르는 종목 위에 적힌 부위를 알린다")
+    void returnsLeftOutAndDistance() throws Exception {
+        preview("2026-12-21 가슴\n특수기구 60kg 10회 RPE 8\n러닝 5km 30분", Map.of())
+                .andExpect(jsonPath("$.documents[0].lines[1].leftOut[0]").value("RPE 8"))
+                .andExpect(jsonPath("$.sessions[0].exercises[0].bodyPart").value((Object) null))
+                .andExpect(jsonPath("$.sessions[0].exercises[0].titlePart").value("CHEST"))
+                .andExpect(jsonPath("$.sessions[0].exercises[1].bodyPart").value("CARDIO"))
+                .andExpect(jsonPath("$.sessions[0].exercises[1].sets[0].distanceMeters").value(5000))
+                .andExpect(jsonPath("$.sessions[0].exercises[1].sets[0].durationSeconds").value(1800));
     }
 
     @Test

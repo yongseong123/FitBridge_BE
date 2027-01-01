@@ -33,7 +33,7 @@ class ApiDocsTest {
     void documentsNullableFields() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.paths['/api/v1/imports/preview'].post.operationId").value("previewImport"))
-                .andExpect(jsonPath("$.components.schemas.SetItem.required.length()").value(7))
+                .andExpect(jsonPath("$.components.schemas.SetItem.required.length()").value(8))
                 .andExpect(jsonPath("$.components.schemas.SetItem.properties.reps.type")
                         .value(containsInAnyOrder("integer", "null")))
                 .andExpect(jsonPath("$.components.schemas.SetItem.properties.weight.anyOf.length()").value(2))

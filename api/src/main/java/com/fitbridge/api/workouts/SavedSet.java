@@ -40,6 +40,8 @@ class SavedSet {
 
     private Integer durationSeconds;
 
+    private Integer distanceMeters;
+
     @Column(precision = 7, scale = 3)
     private BigDecimal weightValue;
 
@@ -53,6 +55,6 @@ class SavedSet {
     }
 
     SetContent content() {
-        return new SetContent(outcome, reps, durationSeconds, weightValue, weightUnit, warmup);
+        return new SetContent(outcome, reps, durationSeconds, distanceMeters, weightValue, weightUnit, warmup);
     }
 }

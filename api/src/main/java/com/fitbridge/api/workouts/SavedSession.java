@@ -63,14 +63,14 @@ public class SavedSession {
     /** 미리보기와 같은 규칙으로 합계를 내도록 {@code parser}의 형태로 바꾼다. 합계에 쓰지 않는 줄 번호와 근거는 비워 둔다. */
     public WorkoutSession toWorkoutSession() {
         return new WorkoutSession(null, workoutDate, sequence, content().exercises().stream()
-                .map(exercise -> new Exercise(null, exercise.name(), exercise.standardName(),
+                .map(exercise -> new Exercise(null, exercise.name(), exercise.standardName(), null,
                         exercise.sets().stream().map(SavedSession::toWorkoutSet).toList()))
                 .toList());
     }
 
     private static WorkoutSet toWorkoutSet(SetContent set) {
         Weight weight = set.weight() == null ? null : new Weight(set.weight(), set.unit());
-        return new WorkoutSet(0, set.outcome(), set.reps(), set.durationSeconds(), weight, set.warmup(), null);
+        return new WorkoutSet(0, set.outcome(), set.reps(), set.durationSeconds(), set.distanceMeters(), weight, set.warmup(), null);
     }
 
     public SessionContent content() {

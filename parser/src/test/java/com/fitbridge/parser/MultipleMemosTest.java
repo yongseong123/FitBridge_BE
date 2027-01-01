@@ -115,8 +115,8 @@ class MultipleMemosTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"~~벤치 60kg 10회~~", "| 벤치 | 60kg | 10회 |", "| 벤치 | 60 | 10 | 3 |"})
-    @DisplayName("줄을 그어 지운 기록과 표는 확정하지 않는다")
+    @ValueSource(strings = {"~~벤치 60kg 10회~~", "**~~벤치 60kg 10회~~**", "- ~~벤치 60kg 10회~~"})
+    @DisplayName("줄을 그어 지운 기록은 확정하지 않는다")
     void doesNotConfirmUnsupportedMarkdown(String line) {
         ParsedMemo result = parse(memos("2026-12-21\n" + line), Map.of());
 

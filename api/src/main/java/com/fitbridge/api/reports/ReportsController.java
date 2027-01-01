@@ -6,9 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 
-import com.fitbridge.api.common.DateRange;
 import com.fitbridge.api.common.CurrentUser;
+import com.fitbridge.api.common.DateRange;
 import com.fitbridge.api.common.LoginUser;
+import com.fitbridge.api.rules.Rules;
 import com.fitbridge.api.workouts.SavedSession;
 import com.fitbridge.api.workouts.SavedSessions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,9 +31,11 @@ class ReportsController {
     private static final int TREND_MONTHS = 6;
 
     private final SavedSessions sessions;
+    private final Rules rules;
 
-    ReportsController(SavedSessions sessions) {
+    ReportsController(SavedSessions sessions, Rules rules) {
         this.sessions = sessions;
+        this.rules = rules;
     }
 
     @GetMapping(path = "/api/v1/reports/weekly", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -66,6 +69,7 @@ class ReportsController {
     private ReportResponse report(LoginUser user, List<DateRange> periods, boolean monthly) {
         DateRange all = new DateRange(periods.getFirst().start(), periods.getLast().end());
         return ReportResponse.of(periods,
-                sessions.between(user.id(), all).stream().map(SavedSession::toWorkoutSession).toList(), monthly);
+                sessions.between(user.id(), all).stream().map(SavedSession::toWorkoutSession).toList(),
+                rules.load(user.id()), monthly);
     }
 }

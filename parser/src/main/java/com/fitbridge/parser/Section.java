@@ -36,6 +36,8 @@ final class Section {
     final List<String> dateKeys = new ArrayList<>();
 
     State state;
+    /** 지금 읽는 줄 위에 적힌 부위 제목 */
+    BodyPart titlePart;
     int sequence = 1;
     Section mergeInto;
 
@@ -47,7 +49,7 @@ final class Section {
     }
 
     ExerciseGroup startGroup(String name) {
-        ExerciseGroup group = new ExerciseGroup(name);
+        ExerciseGroup group = new ExerciseGroup(name, titlePart);
         groups.add(group);
         return group;
     }
@@ -129,6 +131,7 @@ final class Section {
     List<Exercise> exercises(Map<String, String> aliases) {
         return groups.stream()
                 .map(group -> new Exercise(memoId, group.name, ExerciseNames.standardName(group.name, aliases),
+                        group.titlePart,
                         group.linesWithSets().stream().flatMap(line -> line.sets.stream()).toList()))
                 .filter(exercise -> !exercise.sets().isEmpty())
                 .toList();

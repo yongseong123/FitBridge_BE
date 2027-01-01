@@ -75,22 +75,18 @@ class NotationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "벤치 60kg 8-10회",
             "벤치 60kg 10회차",
             "벤치 60kg 10회 못함",
             "벤치 60kg 10회 3세트 실패",
             "벤치 60kg 10회 3세트 5세트",
             "벤치 60kg 70kg 10회",
             "벤치 50, 60, 70kg 2회",
-            "벤치 60kg 10회, 스쿼트 80kg 10회",
             "벤치 20kg+20kg 10회",
-            "벤치 60 10 10 8",
             "벤치 10회 30초",
             "벤치 60 3세트",
             "벤치 1,000kg 1회",
             "벤치 60",
             "어제보다 5kg 더 10회 했음",
-            "플랭크 1:30",
             "벤치 -20kg 10회",
             "풀업 (보조 20kg) 8회",
             "어시스트 풀업 20kg 8회",
@@ -298,12 +294,17 @@ class NotationTest {
     }
 
     @Test
-    @DisplayName("순번인지 세트 수인지 알 수 없는 2세트는 두 세트로 펼치지 않는다")
+    @DisplayName("순번인지 세트 수인지 알 수 없는 2세트는 두 세트로 펼치지 않고 묻는다")
     void doesNotExpandSetNumbers() {
-        ParsedMemo result = parse(DAY + "벤치\n1세트 60kg 10회\n2세트 60kg 8회");
+        String memo = DAY + "벤치\n1세트 60kg 10회\n2세트 60kg 8회";
+        ParsedMemo before = parse(memo);
 
-        assertThat(sets(result)).isEqualTo("10@60kg");
-        assertThat(lastLine(result).reason()).isEqualTo(ReasonCode.UNKNOWN_NOTATION);
+        Question question = onlyQuestion(before);
+        assertThat(before.sessions()).isEmpty();
+        assertReviewed(before, question, 3, 4);
+
+        assertThat(sets(parse(memo, question.key(), "ORDER"))).isEqualTo("10@60kg 8@60kg");
+        assertThat(sets(parse(memo, question.key(), "COUNT"))).isEqualTo("10@60kg 8@60kg 8@60kg");
     }
 
     @Test
@@ -583,8 +584,8 @@ class NotationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"12.22 등", "26.12.22", "261222 등", "2026-13-45", "화요일", "2일차", "12-22 등", "1/2 스쿼트",
-            "25일", "25일(금) 하체", "25일 하체", "Dec 25", "Dec 25 (Fri)", "0026-12-22", "3026-12-22"})
+    @ValueSource(strings = {"2026-13-45", "화요일", "2일차", "1/2 스쿼트",
+            "25일", "25일 하체", "26일(금) 하체", "0026-12-22", "3026-12-22"})
     @DisplayName("날짜로 보이지만 읽지 못한 줄 아래의 기록을 앞 날짜에 붙이지 않는다")
     void doesNotAttachToPreviousDate(String heading) {
         ParsedMemo result = parse(DAY + "벤치 60kg 10회\n" + heading + "\n스쿼트 80kg 5회");

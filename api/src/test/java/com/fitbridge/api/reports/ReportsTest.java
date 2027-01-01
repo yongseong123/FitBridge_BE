@@ -44,9 +44,9 @@ class ReportsTest extends ApiTest {
                             { "bodyPart": "BACK", "successfulSets": 6, "successfulReps": 48, "volumeKg": 1350.0 }
                           ],
                           "exercises": [
-                            { "name": "벤치프레스", "successfulSets": 3, "successfulReps": 26, "volumeKg": 1360.0 },
-                            { "name": "랫풀다운", "successfulSets": 3, "successfulReps": 30, "volumeKg": 1350.0 },
-                            { "name": "풀업", "successfulSets": 3, "successfulReps": 18, "volumeKg": 0.0 }
+                            { "name": "벤치프레스", "bodyPart": "CHEST", "successfulSets": 3, "successfulReps": 26, "volumeKg": 1360.0 },
+                            { "name": "랫풀다운", "bodyPart": "BACK", "successfulSets": 3, "successfulReps": 30, "volumeKg": 1350.0 },
+                            { "name": "풀업", "bodyPart": "BACK", "successfulSets": 3, "successfulReps": 18, "volumeKg": 0.0 }
                           ],
                           "reps": {
                             "ranges": [
@@ -130,10 +130,10 @@ class ReportsTest extends ApiTest {
         save(userId, Map.of(), """
                 2026-12-21
                 벤치 60kg 10회 2세트
-                힙 어덕션 40kg 15회
+                특수 기구 40kg 15회
                 2026-12-22
                 벤치프레스 70kg 5회
-                힙어덕션 40kg 10회
+                특수기구 40kg 10회
                 플랭크 60초
                 스쿼트 100kg 1회 실패
                 """);
@@ -142,10 +142,22 @@ class ReportsTest extends ApiTest {
         assertThat(rows(report.get("bodyParts"), "bodyPart"))
                 .containsExactly("CHEST 3 1550.0", "LEGS 0 0.0", "CORE 1 0.0", "null 2 1000.0");
         assertThat(rows(report.get("exercises"), "name"))
-                .containsExactly("벤치프레스 3 1550.0", "힙 어덕션 2 1000.0", "플랭크 1 0.0", "스쿼트 0 0.0");
+                .containsExactly("벤치프레스 3 1550.0", "특수 기구 2 1000.0", "플랭크 1 0.0", "스쿼트 0 0.0");
         assertThat(report.get("reps").get("setsWithoutReps").asInt()).isEqualTo(1);
         assertThat(report.get("reps").get("ranges").valueStream().map(range -> range.get("sets").asInt()))
                 .containsExactly(1, 3, 1);
+    }
+
+    @Test
+    @DisplayName("표준 이름 없이 저장한 예전 기록도 지금의 종목 사전으로 이름과 부위를 찾는다")
+    void findsNameOfOldRecords() throws Exception {
+        long userId = newUser();
+        save(userId, Map.of(), "2026-12-21\n벤치 60kg 10회\n2026-12-22\n벤치프레스 60kg 10회");
+        jdbc.sql("update exercise_entries set standard_name = null where original_name = '벤치'").update();
+
+        JsonNode report = weekly(userId, "2026-12-21");
+        assertThat(rows(report.get("exercises"), "name")).containsExactly("벤치프레스 2 1200.0");
+        assertThat(rows(report.get("bodyParts"), "bodyPart")).containsExactly("CHEST 2 1200.0");
     }
 
     @Test

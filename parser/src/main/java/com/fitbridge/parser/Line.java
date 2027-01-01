@@ -6,12 +6,15 @@ import com.fitbridge.parser.Token.Label;
 import com.fitbridge.parser.Token.Type;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 /** 해석 중인 줄. 앞뒤 줄과 답을 보면서 판정을 바꿔 간다. */
 final class Line {
+
+    private static final Token COMMA = new Token(Type.COMMA, Label.NONE, null, ",");
 
     final String memoId;
     final int number;
@@ -69,10 +72,15 @@ final class Line {
             return;
         }
         decidedBy(ResolvedBy.ANSWER);
+        List<Token> tokens = new ArrayList<>();
+        if (heading.year() != 0) {
+            tokens.add(reps(heading.year() % 100));
+            tokens.add(COMMA);
+        }
+        tokens.addAll(List.of(reps(heading.month()), COMMA, reps(heading.day())));
         Reading reading = answer.equals("REPS_PER_SET")
-                ? SetReader.read(List.of(reps(heading.month()), new Token(Type.COMMA, Label.NONE, null, ","), reps(heading.day())))
-                : new Reading.Unreadable(ReasonCode.REPS_MISSING);
-        entry = new Entry(null, false, reading, false, false, Set.of(), null);
+                ? SetReader.read(tokens) : new Reading.Unreadable(ReasonCode.REPS_MISSING);
+        entry = new Entry(null, false, reading, false, false, Set.of(), null, null, List.of());
     }
 
     private static Token reps(int value) {
@@ -121,7 +129,16 @@ final class Line {
         pendingKey = newKey;
     }
 
+    /** 한 줄에 적은 종목 하나라도 확정하지 못하면 나머지도 같은 판정으로 둔다. */
+    void follow(Line other) {
+        if (other.pendingKey != null) {
+            questionKeys.add(other.pendingKey);
+        }
+        set(other.kind, other.verdict, other.reason, other.pendingKey);
+    }
+
     MemoLine toMemoLine() {
-        return new MemoLine(memoId, number, text, kind, verdict, reason, pendingKey, date);
+        List<String> leftOut = entry == null || verdict == Verdict.EXCLUDED ? List.of() : entry.leftOut();
+        return new MemoLine(memoId, number, text, kind, verdict, reason, pendingKey, date, leftOut);
     }
 }

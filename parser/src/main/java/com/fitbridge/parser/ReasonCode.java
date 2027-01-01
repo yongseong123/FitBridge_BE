@@ -8,6 +8,10 @@ public enum ReasonCode {
     REST_OUTCOME("실패 표시가 없는 시도의 결과를 확인해야 합니다."),
     COUNT_MISMATCH("적힌 합계와 실제 기록이 다릅니다."),
     MISSING_YEAR("날짜의 연도를 확인해야 합니다."),
+    DATE_ORDER("날짜의 순서를 확인해야 합니다."),
+    MISSING_MONTH("몇 월의 날짜인지 확인해야 합니다."),
+    SET_NUMBER("몇 번째 세트인지, 세트 수인지 확인해야 합니다."),
+    TIME_FORMAT("시간을 읽는 방법을 확인해야 합니다."),
     SAME_DAY_SESSION("같은 날짜가 두 번 나옵니다."),
 
     PLAN("앞으로의 계획은 운동 기록에 넣지 않습니다."),
@@ -18,6 +22,8 @@ public enum ReasonCode {
 
     UNKNOWN_NOTATION("아직 지원하지 않는 표기입니다."),
     UNSUPPORTED_DATE("지원하지 않는 날짜 표기입니다. 2026-12-21처럼 적어 주세요."),
+    REPS_RANGE("실제로 한 횟수를 알 수 없습니다. 한 횟수로 고쳐 주세요."),
+    SETS_MISSING("종목 이름만 있고 세트가 없습니다."),
     REPS_MISSING("중량이나 세트 수만 있고 횟수가 없습니다."),
     NO_DATE("어느 날짜의 기록인지 알 수 없습니다."),
     NO_EXERCISE("어느 종목의 기록인지 알 수 없습니다."),

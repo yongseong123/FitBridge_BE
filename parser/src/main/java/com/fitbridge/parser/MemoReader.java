@@ -3,6 +3,7 @@ package com.fitbridge.parser;
 import com.fitbridge.parser.LineContent.DateHeading;
 import com.fitbridge.parser.LineContent.Entry;
 import com.fitbridge.parser.LineContent.Excluded;
+import com.fitbridge.parser.LineContent.Several;
 import com.fitbridge.parser.LineContent.Text;
 import com.fitbridge.parser.LineContent.Text.Role;
 import com.fitbridge.parser.LineContent.Total;
@@ -12,6 +13,8 @@ import com.fitbridge.parser.Reading.Ambiguous;
 import com.fitbridge.parser.Reading.Sets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,14 +47,14 @@ final class MemoReader {
         int sets = 0;
         for (Memo memo : memos) {
             MemoReader reader = new MemoReader(memo, questions);
-            sets = reader.readLines(sets);
+            sets = reader.readLines(sets, referenceDate.getYear());
             lines.addAll(reader.lines);
             sections.addAll(reader.resolve(referenceDate));
         }
         findSameDay(sections, questions);
         sections.forEach(section -> section.applyDate(questions));
         return new ParsedMemo(
-                sessions(sections, rules), lines.stream().map(Line::toMemoLine).toList(), questions.inLineOrder(lines));
+                sessions(sections, rules), toMemoLines(lines), questions.inLineOrder(lines));
     }
 
     private List<Section> resolve(LocalDate referenceDate) {
@@ -61,7 +64,9 @@ final class MemoReader {
             for (ExerciseGroup group : section.groups) {
                 group.resolve(questions, memo.id());
             }
+            settleSharedLines();
             section.checkTotals(questions);
+            settleSharedLines();
         }
         return sections;
     }
@@ -70,27 +75,70 @@ final class MemoReader {
      * @param before 앞의 메모에서 펼친 세트 수
      * @return 이 메모까지 펼친 세트 수
      */
-    private int readLines(int before) {
+    private int readLines(int before, int referenceYear) {
         String[] texts = memo.content().split("\\R", -1);
+        List<String> normalized = Arrays.stream(texts).map(MemoReader::normalize).toList();
+        List<String> rewritten = ListNumbers.strip(TableReader.toLines(normalized));
         int sets = before;
         for (int i = 0; i < texts.length; i++) {
-            boolean tooLong = texts[i].length() > LineReader.MAX_LENGTH;
-            String normalized = tooLong ? "" : LineReader.normalize(texts[i]);
-            // 합쳐진 글자를 풀면 길어질 수 있어, 저장할 이름의 길이를 넘지 않도록 한 번 더 확인한다.
-            tooLong |= normalized.length() > LineReader.MAX_LENGTH;
-            if (tooLong ? texts[i].isBlank() : normalized.isEmpty()) {
+            String text = rewritten.get(i);
+            if (text != null && text.isEmpty() || texts[i].isBlank()) {
                 continue;
             }
-            LineContent content = tooLong
-                    ? new Unreadable(LineKind.UNKNOWN, ReasonCode.LINE_TOO_LONG, true) : LineReader.read(normalized);
-            Line line = new Line(memo.id(), i + 1, texts[i], content);
-            lines.add(line);
-            sets += line.entry() == null ? 0 : countSets(line.entry().reading());
+            LineContent content = text == null ? new Unreadable(LineKind.UNKNOWN, ReasonCode.LINE_TOO_LONG, true)
+                    : text.equals(TableReader.HEADER) || text.equals(TableReader.NAMED_HEADER)
+                            ? new Excluded(LineKind.NOTE, ReasonCode.NOTE, text.equals(TableReader.NAMED_HEADER))
+                    : LineReader.read(text, referenceYear);
+            List<? extends LineContent> parts = content instanceof Several several ? several.entries() : List.of(content);
+            for (LineContent part : parts) {
+                Line line = new Line(memo.id(), i + 1, texts[i], part);
+                lines.add(line);
+                sets += line.entry() == null ? 0 : countSets(line.entry().reading());
+            }
             if (sets > WorkoutMemoParser.MAX_SETS) {
                 throw new TooManySetsException();
             }
         }
         return sets;
+    }
+
+    /** 한 줄에 적은 여러 종목은 함께 확정하거나 함께 뺀다. 줄의 판정은 하나이기 때문이다. */
+    private void settleSharedLines() {
+        for (int start = 0; start < lines.size(); start++) {
+            int number = lines.get(start).number;
+            int end = start + 1;
+            while (end < lines.size() && lines.get(end).number == number) {
+                end++;
+            }
+            List<Line> parts = lines.subList(start, end);
+            if (parts.size() > 1) {
+                parts.stream().filter(line -> line.verdict() != Verdict.READY)
+                        .max(Comparator.comparing(line -> line.verdict() == Verdict.REVIEW))
+                        .ifPresent(unsettled -> parts.forEach(line -> line.follow(unsettled)));
+            }
+            start = end - 1;
+        }
+    }
+
+    private static List<MemoLine> toMemoLines(List<Line> lines) {
+        List<MemoLine> result = new ArrayList<>();
+        for (Line line : lines) {
+            MemoLine next = line.toMemoLine();
+            MemoLine last = result.isEmpty() ? null : result.getLast();
+            if (last == null || last.number() != next.number() || !last.memoId().equals(next.memoId())) {
+                result.add(next);
+            }
+        }
+        return result;
+    }
+
+    /** @return 너무 길어 읽지 않을 줄이면 {@code null}. 저장할 종목 이름의 길이를 넘지 않게 한다 */
+    private static String normalize(String text) {
+        if (text.length() > LineReader.MAX_LENGTH) {
+            return null;
+        }
+        String normalized = LineReader.normalize(text);
+        return normalized.length() > LineReader.MAX_LENGTH ? null : normalized;
     }
 
     private static int countSets(Reading reading) {
@@ -133,6 +181,7 @@ final class MemoReader {
 
     private void splitByExercise(Section section) {
         Set<Line> titles = findTitles(section);
+        section.titlePart = section.header == null ? null : BodyPart.inTitle(section.header.text);
         ExerciseGroup current = null;
         for (Line line : section.lines) {
             switch (line.content) {
@@ -142,9 +191,14 @@ final class MemoReader {
                         current.title = line;
                         line.accept(LineKind.EXERCISE);
                     } else {
-                        line.exclude(LineKind.NOTE, ReasonCode.NOTE);
+                        if (text.role() == Role.KNOWN_EXERCISE) {
+                            line.reject(LineKind.EXERCISE, ReasonCode.SETS_MISSING);
+                        } else {
+                            line.exclude(LineKind.NOTE, ReasonCode.NOTE);
+                        }
                         if (text.role() == Role.BODY_PART) {
                             current = null;
+                            section.titlePart = BodyPart.inTitle(text.name());
                         }
                     }
                 }
@@ -155,6 +209,7 @@ final class MemoReader {
                 case Excluded excluded -> line.exclude(excluded.kind(), excluded.reason());
                 case Unreadable unreadable -> line.reject(unreadable.kind(), unreadable.reason());
                 case Entry entry -> current = addEntry(section, current, line, entry);
+                case Several several -> throw new IllegalStateException("여러 종목을 적은 줄은 종목마다 나눠서 넣는다.");
                 case DateHeading heading -> {
                     if (line.entry() != null) {
                         current = addEntry(section, current, line, line.entry());

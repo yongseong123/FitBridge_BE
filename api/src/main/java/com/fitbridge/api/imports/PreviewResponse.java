@@ -3,9 +3,11 @@ package com.fitbridge.api.imports;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.fitbridge.api.rules.RuleSet;
 import com.fitbridge.api.rules.RuleType;
 import com.fitbridge.api.workouts.Totals;
 import com.fitbridge.api.workouts.WeightItem;
+import com.fitbridge.parser.BodyPart;
 import com.fitbridge.parser.Exercise;
 import com.fitbridge.parser.LineKind;
 import com.fitbridge.parser.MemoLine;
@@ -38,11 +40,11 @@ record PreviewResponse(
         List<SessionChange> changes,
         int unassignedLineCount) {
 
-    static PreviewResponse of(List<Document> documents, ParsedMemo memo, List<SessionChange> changes) {
+    static PreviewResponse of(List<Document> documents, ParsedMemo memo, RuleSet rules, List<SessionChange> changes) {
         return new PreviewResponse(
                 WorkoutMemoParser.VERSION,
                 documents.stream().map(document -> ParsedDocument.of(document.documentId(), memo)).toList(),
-                memo.sessions().stream().map(Session::of).toList(),
+                memo.sessions().stream().map(session -> Session.of(session, rules)).toList(),
                 memo.questions().stream().map(QuestionItem::of).toList(),
                 WeeklySummary.of(memo).stream().map(Week::of).toList(),
                 changes,
@@ -59,17 +61,20 @@ record PreviewResponse(
         }
     }
 
+    /** @param leftOut 기록하지 않고 떼어 낸 말. {@code RPE 8}, {@code (힘들었음)} */
     record ParsedLine(
             int number,
             String text,
             LineKind kind,
             Verdict verdict,
             @Schema(nullable = true) Reason reason,
-            @Schema(nullable = true) String questionKey) {
+            @Schema(nullable = true) String questionKey,
+            List<String> leftOut) {
 
         static ParsedLine of(MemoLine line) {
             Reason reason = line.reason() == null ? null : new Reason(line.reason(), line.reason().message());
-            return new ParsedLine(line.number(), line.text(), line.kind(), line.verdict(), reason, line.questionKey());
+            return new ParsedLine(line.number(), line.text(), line.kind(), line.verdict(), reason, line.questionKey(),
+                    line.leftOut());
         }
     }
 
@@ -78,21 +83,25 @@ record PreviewResponse(
 
     record Session(String sessionKey, LocalDate date, int sequence, List<ExerciseItem> exercises) {
 
-        static Session of(WorkoutSession session) {
+        static Session of(WorkoutSession session, RuleSet rules) {
             return new Session(session.key(), session.date(), session.sequence(),
-                    session.exercises().stream().map(ExerciseItem::of).toList());
+                    session.exercises().stream().map(exercise -> ExerciseItem.of(exercise, rules)).toList());
         }
     }
 
     /**
      * @param documentId   이 종목이 적힌 메모. 다른 메모의 기록과 합쳤으면 {@code sessionKey}의 메모와 다를 수 있다
      * @param standardName 표준 종목 이름. 모르는 종목이면 {@code null}
+     * @param bodyPart     사용자가 정했거나 종목 이름으로 아는 부위. 모르면 {@code null}
+     * @param titlePart    이 종목 위에 적힌 부위 제목. 부위를 고를 때 제안하는 값이며 통계에는 쓰지 않는다
      */
     record ExerciseItem(
-            String documentId, String name, @Schema(nullable = true) String standardName, List<SetItem> sets) {
+            String documentId, String name, @Schema(nullable = true) String standardName,
+            @Schema(nullable = true) BodyPart bodyPart, @Schema(nullable = true) BodyPart titlePart, List<SetItem> sets) {
 
-        static ExerciseItem of(Exercise exercise) {
+        static ExerciseItem of(Exercise exercise, RuleSet rules) {
             return new ExerciseItem(exercise.memoId(), exercise.name(), exercise.standardName(),
+                    rules.bodyPart(exercise), exercise.titlePart(),
                     exercise.sets().stream().map(SetItem::of).toList());
         }
     }
@@ -102,13 +111,15 @@ record PreviewResponse(
             SetOutcome outcome,
             @Schema(nullable = true) Integer reps,
             @Schema(nullable = true) Integer durationSeconds,
+            @Schema(nullable = true) Integer distanceMeters,
             @Schema(nullable = true) WeightItem weight,
             boolean warmup,
             ResolvedBy resolvedBy) {
 
         static SetItem of(WorkoutSet set) {
             WeightItem weight = set.weight() == null ? null : new WeightItem(set.weight().value(), set.weight().unit());
-            return new SetItem(set.lineNumber(), set.outcome(), set.reps(), set.durationSeconds(), weight,
+            return new SetItem(set.lineNumber(), set.outcome(), set.reps(), set.durationSeconds(),
+                    set.distanceMeters(), weight,
                     set.warmup(), set.resolvedBy());
         }
     }

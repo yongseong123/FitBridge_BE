@@ -55,7 +55,7 @@ class ImportService {
         ParsedMemo memo = interpreter.interpret(
                 request.documents(), request.referenceDate(), request.answers(), ruleSet);
         List<SessionChange> changes = userId.map(id -> compare(id, memo.sessions())).orElse(List.of());
-        return PreviewResponse.of(request.documents(), memo, changes);
+        return PreviewResponse.of(request.documents(), memo, ruleSet, changes);
     }
 
     private List<SessionChange> compare(long userId, List<WorkoutSession> found) {

@@ -55,7 +55,12 @@ record Segment(List<Number> numbers, boolean bodyweight, boolean slashWithoutUni
                     }
                     slash = true;
                 }
-                case TIMES -> { }
+                case TIMES -> {
+                    // 60kg 10회 x의 x는 실패 표시일 수 있고, 10**3은 잘못 적은 곱셈일 수 있다.
+                    if (next == null || next.type() == Type.TIMES) {
+                        return null;
+                    }
+                }
                 default -> {
                     return null;
                 }
@@ -128,8 +133,9 @@ record Segment(List<Number> numbers, boolean bodyweight, boolean slashWithoutUni
         if (loose.isEmpty()) {
             return this;
         }
-        if (weight && !effort && (loose.size() == 1 || marked && !sets)) {
-            // 60kg × 10, 90kg 1(실패) 1
+        boolean listed = loose.size() > 2 && numbers.stream().noneMatch(Number::afterTimes);
+        if (weight && !effort && (loose.size() == 1 || (marked || listed) && !sets)) {
+            // 60kg × 10, 90kg 1(실패) 1, 60kg 10 10 8 6
             return labelled(Label.REPS);
         }
         if (effort) {
@@ -206,6 +212,12 @@ record Segment(List<Number> numbers, boolean bodyweight, boolean slashWithoutUni
                 .findFirst()
                 .map(Number::value)
                 .orElse(null);
+    }
+
+    /** 모든 숫자에 쓸 곳이 하나씩 있는지. 없으면 적힌 값이 조용히 버려진다. */
+    boolean usesEveryNumber() {
+        long weights = numbers.stream().filter(number -> number.label.isWeight()).count();
+        return weights <= 1 && count(Label.SETS) <= 1 && count(Label.NONE) == 0;
     }
 
     String sample() {

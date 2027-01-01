@@ -9,7 +9,7 @@ final class WorkoutCsv {
 
     /** 엑셀이 UTF-8로 읽도록 맨 앞에 붙인다. */
     private static final String BOM = "\uFEFF";
-    private static final String HEADER = "날짜,회차,종목(원문),표준 종목,세트 순서,결과,횟수,시간(초),중량,단위,워밍업";
+    private static final String HEADER = "날짜,회차,종목(원문),표준 종목,세트 순서,결과,횟수,시간(초),거리(m),중량,단위,워밍업";
 
     private WorkoutCsv() {
     }
@@ -34,7 +34,7 @@ final class WorkoutCsv {
             case UNKNOWN -> "모름";
         };
         return Stream.of(session.date(), session.sequence(), text(exercise.name()), text(exercise.standardName()), index + 1,
-                        outcome, set.reps(), set.durationSeconds(),
+                        outcome, set.reps(), set.durationSeconds(), set.distanceMeters(),
                         set.weight() == null ? null : set.weight().toPlainString(), set.unit(), set.warmup() ? "예" : "")
                 .map(value -> value == null ? "" : value.toString())
                 .collect(Collectors.joining(","));

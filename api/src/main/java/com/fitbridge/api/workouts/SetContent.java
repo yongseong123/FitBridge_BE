@@ -11,6 +11,7 @@ public record SetContent(
         SetOutcome outcome,
         Integer reps,
         Integer durationSeconds,
+        Integer distanceMeters,
         BigDecimal weight,
         Weight.Unit unit,
         boolean warmup) {
@@ -21,7 +22,7 @@ public record SetContent(
 
     static SetContent of(WorkoutSet set) {
         Weight weight = set.weight();
-        return new SetContent(set.outcome(), set.reps(), set.durationSeconds(),
+        return new SetContent(set.outcome(), set.reps(), set.durationSeconds(), set.distanceMeters(),
                 weight == null ? null : weight.value(), weight == null ? null : weight.unit(), set.warmup());
     }
 

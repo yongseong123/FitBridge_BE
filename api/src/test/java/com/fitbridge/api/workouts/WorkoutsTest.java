@@ -72,7 +72,7 @@ class WorkoutsTest extends ApiTest {
     @DisplayName("CSV는 엑셀에서 한글이 깨지지 않고, 종목 이름이 수식으로 실행되지 않는다")
     void exports() throws Exception {
         long userId = newUser();
-        save(userId, Map.of(), "2026-12-21\n벤치\n워밍업 45lb 10회\n62.5kg 1회 실패\n플랭크 60초");
+        save(userId, Map.of(), "2026-12-21\n벤치\n워밍업 45lb 10회\n62.5kg 1회 실패\n플랭크 60초\n러닝 5km 30분");
         // 메모에서는 나오기 어려운 이름도 막는지 확인한다.
         jdbc.sql("update exercise_entries set original_name = '=1+1,\"a\"' where original_name = '플랭크'").update();
 
@@ -84,10 +84,11 @@ class WorkoutsTest extends ApiTest {
                 .andReturn().getResponse().getContentAsByteArray();
 
         assertThat(new String(body, StandardCharsets.UTF_8)).isEqualTo("\uFEFF" + String.join("\r\n",
-                "날짜,회차,종목(원문),표준 종목,세트 순서,결과,횟수,시간(초),중량,단위,워밍업",
-                "2026-12-21,1,벤치,벤치프레스,1,성공,10,,45,LB,예",
-                "2026-12-21,1,벤치,벤치프레스,2,실패,1,,62.5,KG,",
-                "2026-12-21,1,\"'=1+1,\"\"a\"\"\",플랭크,1,성공,,60,,,",
+                "날짜,회차,종목(원문),표준 종목,세트 순서,결과,횟수,시간(초),거리(m),중량,단위,워밍업",
+                "2026-12-21,1,벤치,벤치프레스,1,성공,10,,,45,LB,예",
+                "2026-12-21,1,벤치,벤치프레스,2,실패,1,,,62.5,KG,",
+                "2026-12-21,1,\"'=1+1,\"\"a\"\"\",플랭크,1,성공,,60,,,,",
+                "2026-12-21,1,러닝,러닝,1,성공,,1800,5000,,,",
                 ""));
     }
 }

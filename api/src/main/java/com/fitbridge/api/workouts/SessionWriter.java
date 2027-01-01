@@ -122,17 +122,18 @@ public class SessionWriter {
                 });
         batch.batchUpdate("""
                 insert into workout_sets (exercise_entry_id, position, outcome, reps, duration_seconds,
-                    weight_value, weight_unit, warmup)
-                values (?, ?, ?, ?, ?, ?, ?, ?)""", sets.entrySet(), BATCH_SIZE, (row, entry) -> {
+                    distance_meters, weight_value, weight_unit, warmup)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)""", sets.entrySet(), BATCH_SIZE, (row, entry) -> {
             SetContent set = entry.getValue();
             row.setLong(1, entry.getKey().parentId());
             row.setInt(2, entry.getKey().position());
             row.setString(3, set.outcome().name());
             row.setObject(4, set.reps(), Types.INTEGER);
             row.setObject(5, set.durationSeconds(), Types.INTEGER);
-            row.setBigDecimal(6, set.weight());
-            row.setString(7, set.unit() == null ? null : set.unit().name());
-            row.setBoolean(8, set.warmup());
+            row.setObject(6, set.distanceMeters(), Types.INTEGER);
+            row.setBigDecimal(7, set.weight());
+            row.setString(8, set.unit() == null ? null : set.unit().name());
+            row.setBoolean(9, set.warmup());
         });
     }
 

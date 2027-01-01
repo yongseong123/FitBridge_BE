@@ -5,5 +5,12 @@ public enum RuleType {
     SLASH_MEANING,
     NUMBER_ORDER,
     /** 종목 별칭 */
-    EXERCISE_ALIAS
+    EXERCISE_ALIAS,
+    /** 종목의 부위. 통계에서만 쓰고 메모의 해석은 바꾸지 않는다 */
+    EXERCISE_BODY_PART;
+
+    /** 표기의 뜻이 아니라 종목에 붙인 규칙인지 */
+    boolean isForExercise() {
+        return this == EXERCISE_ALIAS || this == EXERCISE_BODY_PART;
+    }
 }

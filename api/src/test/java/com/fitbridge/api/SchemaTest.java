@@ -63,6 +63,16 @@ class SchemaTest {
     }
 
     @Test
+    @DisplayName("횟수와 시간이 없어도 거리가 있으면 저장하고, 0미터는 저장하지 않는다")
+    void savesDistance() {
+        String insert = "insert into workout_sets (exercise_entry_id, position, outcome, distance_meters) values (?, ?, 'SUCCESS', ?)";
+        jdbc.sql(insert).params(entryId, 1, 5000).update();
+
+        assertThat(jdbc.sql("select distance_meters from workout_sets").query(Integer.class).single()).isEqualTo(5000);
+        assertThatThrownBy(() -> jdbc.sql(insert).params(entryId, 2, 0).update()).isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
     @DisplayName("같은 날 같은 회차의 운동은 한 번만 저장한다")
     void rejectsSameSession() {
         assertThatThrownBy(() -> jdbc

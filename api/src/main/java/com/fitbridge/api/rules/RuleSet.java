@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.fitbridge.parser.BodyPart;
+import com.fitbridge.parser.Exercise;
 import com.fitbridge.parser.ExerciseNames;
 import com.fitbridge.parser.UserRules;
 
@@ -19,7 +21,7 @@ public record RuleSet(List<Rule> rules) {
         for (Rule rule : rules) {
             if (rule.ruleType() == RuleType.EXERCISE_ALIAS) {
                 aliases.put(rule.scopeKey(), rule.choice());
-            } else {
+            } else if (!rule.ruleType().isForExercise()) {
                 choices.put(rule.questionKey(), rule.choice());
             }
         }
@@ -33,14 +35,29 @@ public record RuleSet(List<Rule> rules) {
 
     public Optional<Rule> forQuestion(String questionKey) {
         return rules.stream()
-                .filter(rule -> rule.ruleType() != RuleType.EXERCISE_ALIAS && rule.questionKey().equals(questionKey))
+                .filter(rule -> !rule.ruleType().isForExercise() && rule.questionKey().equals(questionKey))
                 .findFirst();
     }
 
+    /**
+     * 사용자가 정한 부위를 먼저 쓰고, 없으면 종목 사전에서 찾는다.
+     *
+     * @return 부위를 모르는 종목이면 {@code null}
+     */
+    public BodyPart bodyPart(Exercise exercise) {
+        String name = exercise.displayName();
+        return find(RuleType.EXERCISE_BODY_PART, name).map(rule -> BodyPart.valueOf(rule.choice()))
+                .orElseGet(() -> ExerciseNames.bodyPart(name));
+    }
+
     public Optional<Rule> forExercise(String name) {
+        return find(RuleType.EXERCISE_ALIAS, name);
+    }
+
+    private Optional<Rule> find(RuleType type, String name) {
         String normalized = ExerciseNames.normalize(name);
         return rules.stream()
-                .filter(rule -> rule.ruleType() == RuleType.EXERCISE_ALIAS
+                .filter(rule -> rule.ruleType() == type
                         && ExerciseNames.normalize(rule.scopeKey()).equals(normalized))
                 .findFirst();
     }

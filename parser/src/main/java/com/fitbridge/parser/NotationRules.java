@@ -14,14 +14,26 @@ public final class NotationRules {
     private static final Set<String> SPACED = Set.of("WEIGHT_REPS_SETS", "WEIGHT_SETS_REPS", "REPS_PER_SET");
     private static final Set<String> MULTIPLIED = Set.of("WEIGHT_REPS_SETS", "WEIGHT_SETS_REPS");
 
-    private static final Map<String, Set<String>> CHOICES = Map.of(
-            "SLASH_MEANING:N(/N)+", Set.of("REPS_PER_SET", "WEIGHT_PER_SET"),
-            "NUMBER_ORDER:N N N", SPACED,
-            "NUMBER_ORDER:N~N~N", SPACED,
-            "NUMBER_ORDER:N×N×N", MULTIPLIED,
-            "NUMBER_ORDER:W N N", SPACED,
-            "NUMBER_ORDER:W N~N", SPACED,
-            "NUMBER_ORDER:W N×N", MULTIPLIED);
+    private static final Set<String> LISTED = Set.of("REPS_PER_SET", "WEIGHT_PER_SET");
+
+    private static final Map<String, Set<String>> CHOICES = Map.ofEntries(
+            Map.entry("SLASH_MEANING:N(/N)+", LISTED),
+            Map.entry("SLASH_MEANING:N(,N)+", LISTED),
+            Map.entry("SLASH_MEANING:N(-N)+", LISTED),
+            Map.entry("NUMBER_ORDER:N N N", SPACED),
+            Map.entry("NUMBER_ORDER:N~N~N", SPACED),
+            Map.entry("NUMBER_ORDER:N×N×N", MULTIPLIED),
+            Map.entry("NUMBER_ORDER:N×N×W",
+                    Set.of("SETS_REPS_WEIGHT", "REPS_SETS_WEIGHT", "WEIGHT_REPS_SETS", "WEIGHT_SETS_REPS")),
+            Map.entry("NUMBER_ORDER:W N N", SPACED),
+            Map.entry("NUMBER_ORDER:W N~N", SPACED),
+            Map.entry("NUMBER_ORDER:W N×N", MULTIPLIED),
+            Map.entry("NUMBER_ORDER:N/N/N", Set.of("WEIGHT_REPS_SETS", "WEIGHT_SETS_REPS", "REPS_PER_SET", "WEIGHT_PER_SET")),
+            Map.entry("NUMBER_ORDER:N N N( N)+", Set.of("REPS_PER_SET", "WEIGHT_THEN_REPS")),
+            Map.entry("NUMBER_ORDER:N/N N/N", Set.of("WEIGHTS_REPS", "REPS_WEIGHTS", "PAIRS")),
+            Map.entry("NUMBER_ORDER:N/N/N N/N/N", Set.of("WEIGHTS_REPS", "REPS_WEIGHTS")),
+            Map.entry("NUMBER_ORDER:N+N", Set.of("REPS_PER_SET", "ONE_SET", "FIRST_ONLY")),
+            Map.entry("NUMBER_ORDER:N+N(+N)+", Set.of("REPS_PER_SET", "ONE_SET")));
 
     private NotationRules() {
     }

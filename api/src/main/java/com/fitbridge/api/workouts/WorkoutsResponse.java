@@ -33,12 +33,14 @@ record WorkoutsResponse(List<SavedSessionItem> sessions) {
             SetOutcome outcome,
             @Schema(nullable = true) Integer reps,
             @Schema(nullable = true) Integer durationSeconds,
+            @Schema(nullable = true) Integer distanceMeters,
             @Schema(nullable = true) WeightItem weight,
             boolean warmup) {
 
         static SavedSetItem of(SetContent set) {
             WeightItem weight = set.weight() == null ? null : new WeightItem(set.weight(), set.unit());
-            return new SavedSetItem(set.outcome(), set.reps(), set.durationSeconds(), weight, set.warmup());
+            return new SavedSetItem(set.outcome(), set.reps(), set.durationSeconds(), set.distanceMeters(),
+                    weight, set.warmup());
         }
     }
 }

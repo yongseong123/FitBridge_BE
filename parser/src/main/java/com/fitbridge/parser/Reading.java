@@ -47,7 +47,14 @@ sealed interface Reading {
      * @param bodyweight 맨몸이라고 적혀 있어 앞의 중량을 이어받지 않음
      */
     record SetValue(
-            WrittenWeight weight, boolean inherited, boolean bodyweight, Integer reps, Integer seconds, SetOutcome outcome) {
+            WrittenWeight weight, boolean inherited, boolean bodyweight, Integer reps, Integer seconds, Integer meters,
+            SetOutcome outcome) {
+
+        /** 중량이 없으면 같은 줄의 앞 세트에서 이어받는다. */
+        SetValue inheriting(WrittenWeight earlier) {
+            return weight != null || bodyweight || earlier == null
+                    ? this : new SetValue(earlier, true, false, reps, seconds, meters, outcome);
+        }
     }
 
     /** 적힌 중량. 단위가 없으면 {@code unit}이 {@code null}이다. */

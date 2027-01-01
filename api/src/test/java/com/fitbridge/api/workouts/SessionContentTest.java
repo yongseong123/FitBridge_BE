@@ -12,6 +12,7 @@ import com.fitbridge.parser.SetOutcome;
 import com.fitbridge.parser.Weight;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 저장된 기록과 메모의 비교와 합치기. */
 class SessionContentTest {
@@ -21,6 +22,17 @@ class SessionContentTest {
     void ignoresTrailingZeros() {
         assertThat(set("60.000", 10)).isEqualTo(set("60", 10));
         assertThat(set("100.000", 10).weight().toPlainString()).isEqualTo("100");
+    }
+
+    @Test
+    @DisplayName("거리를 저장하기 전에 보관한 내용도 읽는다")
+    void readsContentWithoutDistance() {
+        String old = """
+                {"exercises":[{"name":"벤치","standardName":"벤치프레스","sets":[
+                  {"outcome":"SUCCESS","reps":10,"durationSeconds":null,"weight":60,"unit":"KG","warmup":false}]}]}""";
+
+        assertThat(JsonMapper.builder().build().readValue(old, SessionContent.class).exercises().getFirst().sets())
+                .containsExactly(set("60", 10));
     }
 
     @Test
@@ -90,6 +102,6 @@ class SessionContentTest {
     }
 
     private static SetContent set(String weight, int reps) {
-        return new SetContent(SetOutcome.SUCCESS, reps, null, new BigDecimal(weight), Weight.Unit.KG, false);
+        return new SetContent(SetOutcome.SUCCESS, reps, null, null, new BigDecimal(weight), Weight.Unit.KG, false);
     }
 }

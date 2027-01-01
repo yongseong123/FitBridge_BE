@@ -93,6 +93,9 @@ public record SessionDifference(
         if (set.reps() != null) {
             words.add(set.reps() + "회");
         }
+        if (set.distanceMeters() != null) {
+            words.add(set.distanceMeters() + "m");
+        }
         if (set.durationSeconds() != null) {
             words.add(set.durationSeconds() + "초");
         }

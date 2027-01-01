@@ -11,13 +11,16 @@ import com.fitbridge.parser.Reading.Unreadable;
 import com.fitbridge.parser.Reading.WrittenWeight;
 import com.fitbridge.parser.Weight.Unit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /** 이어서 적은 같은 종목의 줄. 중량과 단위는 이 안에서만 이어받는다. */
 final class ExerciseGroup {
@@ -29,6 +32,8 @@ final class ExerciseGroup {
     private static final Pattern MAYBE_NEGATIVE = Pattern.compile("^-\\d");
 
     final String name;
+    /** 이 종목 위에 적힌 부위 제목. 없으면 {@code null} */
+    final BodyPart titlePart;
     /** 세트를 적은 줄 */
     final List<Line> entries = new ArrayList<>();
     /** 종목 이름만 적은 줄. 없으면 {@code null} */
@@ -36,9 +41,12 @@ final class ExerciseGroup {
 
     private final Map<Line, Reading> readings = new HashMap<>();
     private Unit unit;
+    /** 앞 줄의 세트 수만 적은 줄. 없으면 {@code null} */
+    private Line countLine;
 
-    ExerciseGroup(String name) {
+    ExerciseGroup(String name, BodyPart titlePart) {
         this.name = name;
+        this.titlePart = titlePart;
     }
 
     void resolve(Questions questions, String memoId) {
@@ -46,17 +54,16 @@ final class ExerciseGroup {
         entries.forEach(line -> units.addAll(line.entry().units()));
         unit = units.size() == 1 ? units.iterator().next() : null;
 
-        boolean numbered = entries.stream().anyMatch(line -> isFirstSet(line.entry()));
+        int numbered = countNumberedSets();
         for (Line line : entries) {
             Entry entry = line.entry();
-            // 1세트, 2세트로 시작하는 줄이 이어지면 2세트가 순번인지 개수인지 알 수 없다.
-            boolean maybeSetNumber = numbered && entry.setNumber() != null && entry.setNumber() > 1;
             boolean assistedWeight = entry.hasWeight() && (ASSISTED.matcher(name).find()
                     || BODYWEIGHT.matcher(name).find() && MAYBE_NEGATIVE.matcher(LineReader.normalize(line.text)).find());
-            Reading reading = maybeSetNumber || assistedWeight ? new Unreadable(ReasonCode.UNKNOWN_NOTATION) : entry.reading();
+            Reading reading = assistedWeight ? SetReader.UNKNOWN : withoutSetNumber(entry, numbered);
             readings.put(line, answer(line, reading, questions, memoId));
         }
         rejectMixedMeasures();
+        repeatLastSet();
         List<Line> withoutWeight = new ArrayList<>();
         Line trailing = findTrailingWeight(withoutWeight);
         assignWeights();
@@ -66,8 +73,58 @@ final class ExerciseGroup {
         checkDeclaredSets(questions);
     }
 
-    private static boolean isFirstSet(Entry entry) {
-        return entry.setNumber() != null && entry.setNumber() == 1;
+    /** @return {@code 1세트}부터 빠짐없이 이어지면 마지막 번호, 이어지지 않으면 -1, 1세트로 시작하지 않으면 0 */
+    private int countNumberedSets() {
+        List<Integer> numbers = entries.stream().map(line -> line.entry().setNumber()).filter(number -> number != null).toList();
+        if (!numbers.contains(1)) {
+            return 0;
+        }
+        return numbers.equals(IntStream.rangeClosed(1, numbers.size()).boxed().toList()) ? numbers.size() : -1;
+    }
+
+    /**
+     * {@code 1세트}, {@code 2세트}, {@code 3세트}로 이어지면 순번이다. 2세트까지만 있으면 둘째 줄이 두 세트일 수도 있어 묻는다.
+     */
+    private static Reading withoutSetNumber(Entry entry, int numbered) {
+        if (entry.setNumber() == null || numbered == 0 || numbered == 1) {
+            return entry.reading();
+        }
+        if (numbered > 2) {
+            return entry.unnumbered();
+        }
+        if (numbered < 0) {
+            return entry.setNumber() > 1 ? SetReader.UNKNOWN : entry.reading();
+        }
+        Map<Choice, Reading> options = new LinkedHashMap<>();
+        options.put(new Choice("ORDER", "첫째, 둘째 세트 (순서)"), entry.unnumbered());
+        options.put(new Choice("COUNT", "한 세트, 두 세트 (세트 수)"), entry.reading());
+        return new Ambiguous(QuestionType.SET_NUMBER, "1세트, 2세트", Ambiguous.Scope.EXERCISE, "N세트", options);
+    }
+
+    /**
+     * {@code 60kg 10회} 다음 줄에 {@code 3세트}만 있으면 앞 줄을 세 번 한 것이다.
+     * 앞에 세 세트가 이미 있으면 합계이고, 뒤에 세트가 더 있으면 어느 세트의 것인지 알 수 없어 건드리지 않는다.
+     */
+    private void repeatLastSet() {
+        if (entries.size() < 2) {
+            return;
+        }
+        Line last = entries.getLast();
+        if (!(readings.get(last) instanceof Heading count) || count.weight() != null
+                || entries.subList(0, entries.size() - 1).stream().anyMatch(line -> readings.get(line) instanceof Ambiguous
+                        || readings.get(line) instanceof Unreadable)) {
+            return;
+        }
+        List<Line> earlier = entries.stream().filter(line -> readings.get(line) instanceof Sets).toList();
+        int sets = earlier.stream().mapToInt(line -> ((Sets) readings.get(line)).values().size()).sum();
+        boolean once = sets == 1 && entries.get(entries.size() - 2) == earlier.getFirst() && earlier.getFirst().entry().setNumber() == null;
+        if (once && count.declaredSets() > 1) {
+            SetValue value = ((Sets) readings.get(earlier.getFirst())).values().getFirst();
+            readings.put(earlier.getFirst(), new Sets(Collections.nCopies(count.declaredSets(), value)));
+            countLine = last;
+        } else if (sets > 1 && sets == count.declaredSets()) {
+            countLine = last;
+        }
     }
 
     /** 질문에 답이 있으면 고른 해석을, 없으면 질문을 그대로 돌려준다. */
@@ -115,7 +172,7 @@ final class ExerciseGroup {
             if (!(readings.get(line) instanceof Sets sets)) {
                 continue;
             }
-            boolean current = sets.values().getFirst().seconds() != null;
+            boolean current = sets.values().getFirst().reps() == null;
             if (timed == null) {
                 timed = current;
             } else if (timed != current) {
@@ -175,7 +232,9 @@ final class ExerciseGroup {
                     if (heading.weight() != null) {
                         carried = new Carried(heading.weight(), false, null);
                     }
-                    if (i > lastSets) {
+                    if (line == countLine) {
+                        line.accept(LineKind.SET);
+                    } else if (i > lastSets) {
                         line.reject(ReasonCode.REPS_MISSING);
                     } else {
                         line.accept(LineKind.EXERCISE);
@@ -235,7 +294,7 @@ final class ExerciseGroup {
                 weight = carried.weight;
                 inherited = weight != null;
             }
-            result.add(new WorkoutSet(line.number, value.outcome(), value.reps(), value.seconds(),
+            result.add(new WorkoutSet(line.number, value.outcome(), value.reps(), value.seconds(), value.meters(),
                     toWeight(weight), line.entry().warmup(), resolvedBy(line, weight, inherited)));
         }
         line.sets = List.copyOf(result);
@@ -285,7 +344,7 @@ final class ExerciseGroup {
             for (Line line : withoutWeight) {
                 line.sets = line.sets.stream()
                         .map(set -> set.weight() != null ? set : new WorkoutSet(set.lineNumber(), set.outcome(),
-                                set.reps(), set.durationSeconds(), weight, set.warmup(), set.resolvedBy().weaker(evidence)))
+                                set.reps(), set.durationSeconds(), set.distanceMeters(), weight, set.warmup(), set.resolvedBy().weaker(evidence)))
                         .toList();
             }
         } else if (answer.equals("KEEP_WITHOUT_WEIGHT")) {
@@ -298,7 +357,7 @@ final class ExerciseGroup {
     /** {@code 스쿼트 5세트} 아래의 세트 수가 다르면 확인받는다. */
     private void checkDeclaredSets(Questions questions) {
         Line declaring = entries.stream()
-                .filter(line -> readings.get(line) instanceof Heading heading && heading.declaredSets() != null
+                .filter(line -> line != countLine && readings.get(line) instanceof Heading heading && heading.declaredSets() != null
                         && line.verdict() == Verdict.READY)
                 .findFirst()
                 .orElse(null);

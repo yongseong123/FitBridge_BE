@@ -138,12 +138,44 @@ class RulesTest extends ApiTest {
             "MISSING_YEAR, memo-1, 2026",
             "EXERCISE_ALIAS, \" \", 벤치프레스",
             "EXERCISE_ALIAS, 벤치, \" \"",
+            "EXERCISE_BODY_PART, 특수기구, 가슴",
+            "EXERCISE_BODY_PART, \" \", CHEST",
     })
     @DisplayName("한 메모에만 해당하는 질문이나 모르는 선택지는 규칙으로 저장할 수 없다")
     void rejectsUnsavable(String type, String scope, String choice) throws Exception {
         add(newUser(), type, scope, choice).andExpect(status().isBadRequest());
 
         assertThat(count("user_rules")).isZero();
+    }
+
+    @Test
+    @DisplayName("종목의 부위를 정하면 이미 저장한 기록의 통계에도 쓰고, 다른 사용자에게는 쓰지 않는다")
+    void appliesBodyPart() throws Exception {
+        long userId = newUser();
+        long other = newUser();
+        String memo = "2026-12-21\n특수기구 60kg 10회\n벤치프레스 60kg 10회";
+        save(userId, Map.of(), memo);
+        save(other, Map.of(), memo);
+
+        long id = read(add(userId, "EXERCISE_BODY_PART", "특수기구", "BACK").andExpect(status().isCreated())).get("id").asLong();
+
+        assertThat(bodyParts(userId)).containsExactly("CHEST", "BACK");
+        assertThat(bodyParts(other)).containsExactly("CHEST", "null");
+        assertThat(preview(userId, Map.of(), memo).get("sessions").get(0).get("exercises").get(0).get("bodyPart").asString())
+                .isEqualTo("BACK");
+        update(userId, id, "LEGS", 0).andExpect(status().isOk());
+        assertThat(bodyParts(userId)).containsExactly("CHEST", "LEGS");
+        expectConflict(add(userId, "EXERCISE_BODY_PART", "특수 기구", "CHEST"), "RULE_ALREADY_EXISTS");
+
+        // 사전에 있는 종목도 사용자가 정한 부위를 먼저 쓴다. 별칭 규칙과는 따로 저장한다.
+        add(userId, "EXERCISE_ALIAS", "특수기구", "벤치프레스").andExpect(status().isCreated());
+        add(userId, "EXERCISE_BODY_PART", "벤치프레스", "ARMS").andExpect(status().isCreated());
+        assertThat(bodyParts(userId)).containsExactly("LEGS", "ARMS");
+    }
+
+    private List<String> bodyParts(long userId) throws Exception {
+        return read(call(userId, get("/api/v1/reports/weekly?start=2026-12-21"))).get("bodyParts").valueStream()
+                .map(part -> part.get("bodyPart").asString("null")).toList();
     }
 
     @Test

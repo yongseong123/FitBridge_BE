@@ -16,7 +16,7 @@ class MemoLineTest {
 
     private final MemoLine line = new MemoLine(
             "memo-1",
-            3, TEXT, LineKind.NOTE, Verdict.EXCLUDED, ReasonCode.NOTE, null, null);
+            3, TEXT, LineKind.NOTE, Verdict.EXCLUDED, ReasonCode.NOTE, null, null, List.of());
 
     @Test
     @DisplayName("문자열로 바꾸면 원문을 빼고 줄 번호, 판정, 이유만 보여준다")

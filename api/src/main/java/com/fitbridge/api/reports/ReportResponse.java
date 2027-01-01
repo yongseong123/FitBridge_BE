@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fitbridge.api.common.DateRange;
+import com.fitbridge.api.rules.RuleSet;
 import com.fitbridge.api.workouts.Totals;
 import com.fitbridge.parser.BodyPart;
 import com.fitbridge.parser.SetOutcome;
@@ -37,7 +38,7 @@ record ReportResponse(
         @Schema(nullable = true) MonthlyProgress progress) {
 
     /** @param periods 이어진 기간들. 마지막이 통계를 낼 기간이다 */
-    static ReportResponse of(List<DateRange> periods, List<WorkoutSession> saved, boolean monthly) {
+    static ReportResponse of(List<DateRange> periods, List<WorkoutSession> saved, RuleSet rules, boolean monthly) {
         DateRange range = periods.getLast();
         List<WorkoutSession> sessions = SessionGroups.within(range, saved);
         WorkoutSummary total = WorkoutSummary.of(sessions);
@@ -46,8 +47,9 @@ record ReportResponse(
                 sessions.stream().map(WorkoutSession::date).distinct()
                         .map(date -> ReportDay.of(date, SessionGroups.within(new DateRange(date, date), sessions)))
                         .toList(),
-                BodyPartTotal.of(sessions),
-                SessionGroups.byExercise(sessions).values().stream().map(ExerciseTotal::of).toList(),
+                BodyPartTotal.of(sessions, rules),
+                SessionGroups.byExercise(sessions).values().stream()
+                        .map(exercise -> ExerciseTotal.of(exercise, rules)).toList(),
                 RepDistribution.of(sessions),
                 periods.stream()
                         .map(period -> PeriodTotal.of(period, WorkoutSummary.of(SessionGroups.within(period, saved))))
@@ -75,11 +77,13 @@ record ReportResponse(
         }
     }
 
-    record ExerciseTotal(String name, int successfulSets, int successfulReps, BigDecimal volumeKg) {
+    record ExerciseTotal(String name, @Schema(nullable = true) BodyPart bodyPart,
+            int successfulSets, int successfulReps, BigDecimal volumeKg) {
 
-        static ExerciseTotal of(List<WorkoutSession> sessions) {
+        static ExerciseTotal of(List<WorkoutSession> sessions, RuleSet rules) {
             WorkoutSummary summary = WorkoutSummary.of(sessions);
             return new ExerciseTotal(SessionGroups.exerciseName(sessions),
+                    rules.bodyPart(sessions.getFirst().exercises().getFirst()),
                     summary.successfulSets(), summary.successfulReps(), summary.volumeKg());
         }
     }
@@ -87,8 +91,8 @@ record ReportResponse(
     record BodyPartTotal(
             @Schema(nullable = true) BodyPart bodyPart, int successfulSets, int successfulReps, BigDecimal volumeKg) {
 
-        static List<BodyPartTotal> of(List<WorkoutSession> sessions) {
-            return SessionGroups.byBodyPart(sessions).entrySet().stream()
+        static List<BodyPartTotal> of(List<WorkoutSession> sessions, RuleSet rules) {
+            return SessionGroups.byBodyPart(sessions, rules).entrySet().stream()
                     .sorted(Map.Entry.comparingByKey(Comparator.nullsLast(Comparator.naturalOrder())))
                     .map(entry -> {
                         WorkoutSummary summary = WorkoutSummary.of(entry.getValue());

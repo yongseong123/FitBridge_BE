@@ -2,7 +2,9 @@ package com.fitbridge.parser;
 
 import com.fitbridge.parser.Weight.Unit;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 
 /** 앞뒤 줄을 보기 전, 한 줄만 보고 알 수 있는 내용. */
@@ -11,12 +13,23 @@ sealed interface LineContent {
     /**
      * 날짜로 읽히는 줄.
      *
-     * @param date  {@link Form#FULL}일 때의 날짜
-     * @param month 연도 없는 날짜의 월
-     * @param day   연도 없는 날짜의 일
-     * @param entry 날짜 뒤에 함께 적힌 운동 기록. 없으면 {@code null}
+     * @param date    {@link Form#FULL}일 때의 날짜
+     * @param year    두 자리로 적은 연도. 없으면 0
+     * @param month   연도 없는 날짜의 월
+     * @param day     연도 없는 날짜의 일
+     * @param weekday {@link Form#DAY_OF_MONTH}와 함께 적은 요일
+     * @param entry   날짜 뒤에 함께 적힌 운동 기록. 없으면 {@code null}
      */
-    record DateHeading(Form form, LocalDate date, int month, int day, Entry entry) implements LineContent {
+    record DateHeading(Form form, LocalDate date, int year, int month, int day, DayOfWeek weekday, Entry entry)
+            implements LineContent {
+
+        static DateHeading full(LocalDate date, Entry entry) {
+            return new DateHeading(date == null ? Form.INVALID : Form.FULL, date, 0, 0, 0, null, entry);
+        }
+
+        static DateHeading unknown(Form form) {
+            return new DateHeading(form, null, 0, 0, 0, null, null);
+        }
 
         enum Form {
             FULL,
@@ -24,6 +37,16 @@ sealed interface LineContent {
             WITHOUT_YEAR,
             /** {@code 12/21}만 있는 줄. 종목 아래에 있으면 횟수일 수도 있다 */
             BARE_SLASH,
+            /** {@code 12-21}만 있는 줄 */
+            BARE_DASH,
+            /** {@code 12.21}만 있는 줄. {@code 12.5}는 중량일 수도 있다 */
+            BARE_DOT,
+            /** {@code 26.12.21}처럼 연도를 두 자리로 적은 날짜 */
+            SHORT_YEAR,
+            /** {@code 26/12/21}만 있는 줄. 종목 아래에 있으면 횟수일 수도 있다 */
+            BARE_SHORT_YEAR,
+            /** {@code 21일 월요일} */
+            DAY_OF_MONTH,
             /** 날짜로 보이지만 지원하지 않는 표기 */
             UNSUPPORTED,
             /** 달력에 없는 날짜 */
@@ -43,9 +66,23 @@ sealed interface LineContent {
      * @param hasWeight  중량으로 볼 수 있는 숫자가 있는지. 해석하지 못해도 뒤의 세트에 앞의 중량을 잇지 않는 데 쓴다
      * @param units      직접 적힌 중량 단위
      * @param setNumber  줄 맨 앞에 적힌 세트 수. {@code 1세트 60kg 10회}처럼 순번일 수도 있다
+     * @param unnumbered {@code setNumber}를 순번으로 보고 나머지만 읽은 결과. {@code setNumber}가 없으면 {@code null}
+     * @param leftOut    기록하지 않고 떼어 낸 말
      */
     record Entry(String name, boolean nameUnsure, Reading reading, boolean warmup, boolean hasWeight, Set<Unit> units,
-            Integer setNumber) implements LineContent {
+            Integer setNumber, Reading unnumbered, List<String> leftOut) implements LineContent {
+
+        Entry reading(Reading other) {
+            return new Entry(name, nameUnsure, other, warmup, hasWeight, units, setNumber, unnumbered, leftOut);
+        }
+
+        Entry leftOut(List<String> other) {
+            return new Entry(name, nameUnsure, reading, warmup, hasWeight, units, setNumber, unnumbered, other);
+        }
+    }
+
+    /** 한 줄에 적은 여러 종목. 모두 아는 종목이고 세트로 읽힌다. */
+    record Several(List<Entry> entries) implements LineContent {
     }
 
     /** 숫자 없이 글만 있는 줄. */

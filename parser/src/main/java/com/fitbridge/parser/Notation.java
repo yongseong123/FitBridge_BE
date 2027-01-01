@@ -1,0 +1,63 @@
+package com.fitbridge.parser;
+
+import java.util.regex.Pattern;
+
+/** 뜻이 같은 여러 표기를 한 가지로 바꾼다. 숫자는 바꾸지 않는다. */
+final class Notation {
+
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE;
+
+    /** {@code 60kg로 10회}, {@code 60kg에서} */
+    private static final Pattern PARTICLE_AFTER_UNIT = Pattern.compile(
+            "(\\d\\s*(?:kg|lbs?|킬로그램|킬로|키로|파운드))\\s?(?:으로|로|에서|에|짜리)(?![가-힣])", FLAGS);
+    /** {@code 60에 10개} */
+    private static final Pattern PARTICLE_AFTER_NUMBER = Pattern.compile("(\\d)(?:으로|로|에서|에)\\s*(?=\\d+\\s*(?:회|개|번))");
+    private static final Pattern SETS_OF = Pattern.compile("(\\d\\s*sets?)\\s+of\\s+(\\d+)(?!\\d)(?:\\s*reps?)?", FLAGS);
+    private static final Pattern SHORT_KG = Pattern.compile("(\\d)\\s?k(?![a-z가-힣])", FLAGS);
+    private static final Pattern SHORT_KM = Pattern.compile("(\\d)\\s?(?:k|킬로|키로)(?![a-z가-힣])", FLAGS);
+    private static final Pattern SHORT_REPS_SETS = Pattern.compile("(\\d)\\s?r\\s*[,/x×*]?\\s*(\\d+)\\s?s(?![a-z가-힣])", FLAGS);
+    private static final Pattern SHORT_REPS = Pattern.compile("(\\d)\\s?r(?![a-z가-힣])", FLAGS);
+    private static final Pattern SHORT_SECONDS = Pattern.compile("(\\d{2})s(?![a-z가-힣])", FLAGS);
+    private static final Pattern POUND_MARK = Pattern.compile("(\\d)\\s?#(?!\\d)");
+    private static final Pattern SHORT_FAIL = Pattern.compile("(\\d+)\\s?f(?![a-z가-힣])", FLAGS);
+    /** {@code 1'30"} */
+    private static final Pattern QUOTED_TIME = Pattern.compile("(\\d{1,3})\\s?['′]\\s?(\\d{1,2})\\s?(?:[\"″]|'')?(?!\\d)");
+    /** {@code 60kg 10.10.8} */
+    private static final Pattern DOTTED_LIST = Pattern.compile("(?<![\\d.])(\\d{1,3})((?:\\.\\d{1,3}){2,})(?![\\d.])");
+    private static final Pattern BODYWEIGHT = Pattern.compile("(?<![a-z가-힣])(?:bw|bodyweight|자중)(?![a-z가-힣])", FLAGS);
+    /** {@code 맨몸 x 10}의 10은 횟수다 */
+    private static final Pattern BODYWEIGHT_REPS = Pattern.compile("^(\\D*맨몸)\\s*[x×*]\\s*(\\d+)(?![\\d.]|\\s*[가-힣a-wyz]|.*\\d\\s*(?:회|개|번|reps?))", FLAGS);
+    /** {@code 맨몸: 10회}, {@code 맨몸 - 10회} */
+    private static final Pattern BODYWEIGHT_SEPARATOR = Pattern.compile("맨몸\\s*[:/,-]\\s*(?=[\\dx×*])", FLAGS);
+    private static final Pattern ARROW = Pattern.compile("[-=]+>|(?<=[^<])>+");
+    /** 띄어쓰기 대신 쓴 기호 */
+    private static final Pattern LOOSE_SEPARATOR = Pattern.compile("(?<=[\\d가-힣a-z)])\\s*[;·&|]\\s*(?=[\\d(])", FLAGS);
+    /** {@code 60kg*12개*x3}처럼 겹쳐 적은 곱셈 기호. {@code 10**3}은 강조 기호가 깨진 것일 수 있어 그대로 둔다 */
+    private static final Pattern REPEATED_TIMES = Pattern.compile("(?:\\*\\s*[x×]|[x×]\\s*[x×*])(?=\\s*\\d)", FLAGS);
+    private static final Pattern UNDERSCORE = Pattern.compile("_(?=\\d)");
+
+    private Notation() {
+    }
+
+    /** @param distance 거리로 기록하는 유산소 종목의 줄인지. {@code 10k}와 {@code 5키로}가 중량이 아니라 거리다 */
+    static String unify(String text, boolean distance) {
+        String result = UNDERSCORE.matcher(text).find() ? text.replace('_', ' ') : text;
+        result = REPEATED_TIMES.matcher(result).replaceAll("x");
+        result = (distance ? SHORT_KM : SHORT_KG).matcher(result).replaceAll(distance ? "$1km" : "$1kg");
+        result = SHORT_REPS_SETS.matcher(result).replaceAll("$1rep $2set");
+        result = SHORT_REPS.matcher(result).replaceAll("$1rep");
+        result = SHORT_SECONDS.matcher(result).replaceAll("$1초");
+        result = POUND_MARK.matcher(result).replaceAll("$1lb");
+        result = SHORT_FAIL.matcher(result).replaceAll("$1회 실패");
+        result = QUOTED_TIME.matcher(result).replaceAll("$1분 $2초");
+        result = PARTICLE_AFTER_UNIT.matcher(result).replaceAll("$1 ");
+        result = PARTICLE_AFTER_NUMBER.matcher(result).replaceAll("$1 ");
+        result = SETS_OF.matcher(result).replaceAll("$1 $2회");
+        result = BODYWEIGHT.matcher(result).replaceAll("맨몸");
+        result = BODYWEIGHT_SEPARATOR.matcher(result).replaceAll("맨몸 ");
+        result = BODYWEIGHT_REPS.matcher(result).replaceAll("$1 $2회");
+        result = DOTTED_LIST.matcher(result).replaceAll(match -> match.group().replace('.', '/'));
+        result = ARROW.matcher(result).replaceAll(" → ");
+        return LOOSE_SEPARATOR.matcher(result).replaceAll(", ");
+    }
+}

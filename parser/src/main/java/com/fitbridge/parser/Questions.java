@@ -75,7 +75,12 @@ final class Questions {
         Map<String, List<LineRef>> refs = new LinkedHashMap<>();
         for (Line line : lines) {
             for (String key : line.questionKeys) {
-                refs.computeIfAbsent(key, newKey -> new ArrayList<>()).add(new LineRef(line.memoId, line.number));
+                List<LineRef> targets = refs.computeIfAbsent(key, newKey -> new ArrayList<>());
+                LineRef ref = new LineRef(line.memoId, line.number);
+                // 한 줄에 여러 종목을 적었으면 같은 줄이 이어서 나온다.
+                if (targets.isEmpty() || !targets.getLast().equals(ref)) {
+                    targets.add(ref);
+                }
             }
         }
         List<Question> result = new ArrayList<>();
@@ -95,6 +100,10 @@ final class Questions {
             case REST_OUTCOME -> "실패 표시가 없는 나머지 시도는 성공했나요?";
             case COUNT_MISMATCH -> "적힌 세트 수나 합계가 실제 기록과 다릅니다. 어떻게 할까요?";
             case MISSING_YEAR -> "'" + sample + "'은 몇 년인가요?";
+            case DATE_ORDER -> "'" + sample + "'은 어떤 순서로 적은 날짜인가요?";
+            case MISSING_MONTH -> "'" + sample + "'은 언제인가요?";
+            case SET_NUMBER -> "'" + sample + "'는 순서인가요, 세트 수인가요?";
+            case TIME_FORMAT -> "'" + sample + "'은 어떤 시간인가요?";
             case SAME_DAY_SESSION -> "'" + sample + "'이 두 번 나옵니다. 따로 한 운동인가요?";
         };
     }

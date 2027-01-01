@@ -4,10 +4,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 
 import com.fitbridge.api.account.Users;
 import com.fitbridge.api.common.ApiException;
+import com.fitbridge.parser.BodyPart;
 import com.fitbridge.parser.ExerciseNames;
 import com.fitbridge.parser.NotationRules;
 import org.springframework.dao.DuplicateKeyException;
@@ -91,7 +93,7 @@ public class Rules {
     }
 
     private static boolean isSameScope(RuleType type, String a, String b) {
-        return type == RuleType.EXERCISE_ALIAS
+        return type.isForExercise()
                 ? ExerciseNames.normalize(a).equals(ExerciseNames.normalize(b)) : a.equals(b);
     }
 
@@ -99,9 +101,12 @@ public class Rules {
         if (scope.length() > MAX_LENGTH || choice.length() > MAX_LENGTH) {
             throw ApiException.invalid("규칙은 " + MAX_LENGTH + "자까지 쓸 수 있습니다.");
         }
-        boolean valid = type == RuleType.EXERCISE_ALIAS
-                ? !ExerciseNames.normalize(scope).isEmpty() && !choice.isEmpty()
-                : NotationRules.isSavable(type + ":" + scope, choice);
+        boolean valid = switch (type) {
+            case EXERCISE_ALIAS -> !ExerciseNames.normalize(scope).isEmpty() && !choice.isEmpty();
+            case EXERCISE_BODY_PART -> !ExerciseNames.normalize(scope).isEmpty()
+                    && Arrays.stream(BodyPart.values()).anyMatch(part -> part.name().equals(choice));
+            case SLASH_MEANING, NUMBER_ORDER -> NotationRules.isSavable(type + ":" + scope, choice);
+        };
         if (!valid) {
             throw ApiException.invalid("저장할 수 없는 규칙입니다.");
         }

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 import com.fitbridge.api.common.DateRange;
+import com.fitbridge.api.rules.RuleSet;
 import com.fitbridge.parser.BodyPart;
 import com.fitbridge.parser.Exercise;
 import com.fitbridge.parser.ExerciseNames;
@@ -26,21 +27,17 @@ final class SessionGroups {
 
     /** 표준 이름이 같으면 같은 종목이다. 모르는 종목은 적힌 이름으로 모으고 띄어쓰기는 구분하지 않는다. */
     static Map<String, List<WorkoutSession>> byExercise(List<WorkoutSession> sessions) {
-        return splitBy(sessions, exercise -> ExerciseNames.normalize(displayName(exercise)));
+        return splitBy(sessions, exercise -> ExerciseNames.normalize(exercise.displayName()));
     }
 
     /** 부위를 모르는 종목은 {@code null}에 모은다. */
-    static Map<BodyPart, List<WorkoutSession>> byBodyPart(List<WorkoutSession> sessions) {
-        return splitBy(sessions, exercise -> ExerciseNames.bodyPart(displayName(exercise)));
+    static Map<BodyPart, List<WorkoutSession>> byBodyPart(List<WorkoutSession> sessions, RuleSet rules) {
+        return splitBy(sessions, rules::bodyPart);
     }
 
     /** 한 종목만 담은 기록들의 이름. 여러 가지로 적었으면 먼저 적은 이름을 쓴다. */
     static String exerciseName(List<WorkoutSession> sessions) {
-        return displayName(sessions.getFirst().exercises().getFirst());
-    }
-
-    private static String displayName(Exercise exercise) {
-        return exercise.standardName() != null ? exercise.standardName() : exercise.name();
+        return sessions.getFirst().exercises().getFirst().displayName();
     }
 
     /** 종목마다 값을 구해 같은 값끼리 모은다. 기록에 처음 나온 순서를 지킨다. */
