@@ -165,11 +165,11 @@ final class ExerciseGroup {
         };
     }
 
-    /** 횟수로 하던 종목에 이름 없이 시간만 적은 줄은 휴식일 수 있어 기록하지 않는다. */
+    /** 횟수로 하던 종목에 이름 없이 시간만 적은 줄은 휴식일 수 있어 기록하지 않는다. 워밍업이라고 적은 줄은 휴식이 아니다. */
     private void rejectMixedMeasures() {
         Boolean timed = null;
         for (Line line : entries) {
-            if (!(readings.get(line) instanceof Sets sets)) {
+            if (!(readings.get(line) instanceof Sets sets) || line.entry().warmup()) {
                 continue;
             }
             boolean current = sets.values().getFirst().reps() == null;

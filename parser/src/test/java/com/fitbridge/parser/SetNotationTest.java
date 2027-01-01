@@ -161,6 +161,24 @@ class SetNotationTest {
     }
 
     @Test
+    @DisplayName("시간으로 적은 워밍업이 있어도 뒤에 횟수로 적은 세트를 읽는다")
+    void readsRepsAfterTimedWarmup() {
+        for (String memo : List.of(
+                "벤치프레스;1분 (워밍업);1세트 60kg 10회;2세트 70kg 8회;3세트 80kg 5회",
+                "벤치프레스;1분 (워밍업);60kg 10회;70kg 8회;80kg 5회")) {
+            ParsedMemo result = parse(memo, Map.of());
+
+            assertThat(result.lines()).extracting(MemoLine::verdict).containsOnly(Verdict.READY);
+            assertThat(result.sessions().getFirst().exercises().getFirst().sets())
+                    .extracting(WorkoutSet::reps).containsExactly(null, 10, 8, 5);
+        }
+        // 워밍업이라고 적지 않은 시간은 휴식일 수 있어 기록하지 않는다
+        assertThat(parse("벤치프레스;60kg 10회;1분;60kg 8회", Map.of()).lines())
+                .filteredOn(line -> line.text().equals("1분"))
+                .extracting(MemoLine::verdict).containsExactly(Verdict.UNPARSED);
+    }
+
+    @Test
     @DisplayName("값의 이름이나 표의 머리글에 단위가 없으면 kg을 적었다고 보지 않는다")
     void doesNotInventUnit() {
         assertThat(weights("벤치프레스;무게: 60;횟수: 10")).containsExactly("60 KG DEFAULT");
