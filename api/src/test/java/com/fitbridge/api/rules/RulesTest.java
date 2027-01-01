@@ -136,6 +136,8 @@ class RulesTest extends ApiTest {
             "NUMBER_ORDER, memo-1:2:N N, WEIGHT_REPS",
             "NUMBER_ORDER, N N N, REPS",
             "MISSING_YEAR, memo-1, 2026",
+            "NEW_EXERCISE, 막판스퍼트, EXCLUDE",
+            "NEW_EXERCISE, 막판 스퍼트, NEW",
             "EXERCISE_ALIAS, \" \", 벤치프레스",
             "EXERCISE_ALIAS, 벤치, \" \"",
             "EXERCISE_BODY_PART, 특수기구, 가슴",
@@ -171,6 +173,37 @@ class RulesTest extends ApiTest {
         add(userId, "EXERCISE_ALIAS", "특수기구", "벤치프레스").andExpect(status().isCreated());
         add(userId, "EXERCISE_BODY_PART", "벤치프레스", "ARMS").andExpect(status().isCreated());
         assertThat(bodyParts(userId)).containsExactly("LEGS", "ARMS");
+    }
+
+    @Test
+    @DisplayName("처음 보는 이름의 답을 기억하고, 저장 이력에는 그 이름을 남기지 않는다")
+    void remembersNewExercise() throws Exception {
+        long userId = newUser();
+        String memo = "2026-12-21\n벤치프레스 60kg 10회\n막판 스퍼트 60kg 8회";
+        JsonNode rule = preview(userId, Map.of(), memo).get("questions").get(0).get("rule");
+        assertThat(rule.get("ruleType").asString()).isEqualTo("NEW_EXERCISE");
+        add(userId, "NEW_EXERCISE", rule.get("scopeKey").asString(), "PREVIOUS").andExpect(status().isCreated());
+
+        assertThat(preview(userId, Map.of(), memo).get("sessions").get(0).get("exercises").get(0).get("sets")).hasSize(2);
+        save(userId, Map.of("NEW_EXERCISE:막판스퍼트", "PREVIOUS"), memo);
+
+        assertThat(workouts(userId).get(0).get("exercises").get(0).get("sets")).hasSize(2);
+        assertThat(jdbc.sql("select applied_rules from import_batches").query(String.class).single())
+                .contains("NEW_EXERCISE", "PREVIOUS").doesNotContain("막판");
+    }
+
+    @Test
+    @DisplayName("부위를 정해 둔 이름은 미리보기와 저장에서 모두 종목으로 읽고 묻지 않는다")
+    void knowsNameWithBodyPart() throws Exception {
+        long userId = newUser();
+        String memo = "2026-12-21\n벤치프레스 60kg 10회\n특수기구 60kg 8회";
+        assertThat(preview(userId, Map.of(), memo).get("questions")).hasSize(1);
+        add(userId, "EXERCISE_BODY_PART", "특수기구", "BACK").andExpect(status().isCreated());
+
+        assertThat(preview(userId, Map.of(), memo).get("questions")).isEmpty();
+        save(userId, Map.of(), memo);
+
+        assertThat(workouts(userId).get(0).get("exercises")).hasSize(2);
     }
 
     private List<String> bodyParts(long userId) throws Exception {

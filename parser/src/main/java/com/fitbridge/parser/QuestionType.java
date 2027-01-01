@@ -20,6 +20,10 @@ public enum QuestionType {
     MISSING_MONTH(ReasonCode.MISSING_MONTH),
     /** {@code 1세트}, {@code 2세트}가 순번인지 세트 수인지 */
     SET_NUMBER(ReasonCode.SET_NUMBER),
+    /** {@code 마지막 8회}가 앞에 적은 세트에 들어 있는지 */
+    LAST_SET(ReasonCode.LAST_SET),
+    /** 다른 종목 아래에 나온 처음 보는 이름이 새 종목인지 */
+    NEW_EXERCISE(ReasonCode.NEW_EXERCISE),
     /** {@code 1:30}이 분과 초인지 시간과 분인지 */
     TIME_FORMAT(ReasonCode.TIME_FORMAT),
     /** 같은 날짜가 두 번 나옴 */

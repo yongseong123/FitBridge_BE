@@ -1,12 +1,8 @@
 package com.fitbridge.parser;
 
-import com.fitbridge.parser.LineContent.DateHeading;
-import com.fitbridge.parser.LineContent.Entry;
+import com.fitbridge.parser.LineContent.Entry.Link;
 import com.fitbridge.parser.LineContent.Excluded;
 import com.fitbridge.parser.LineContent.Several;
-import com.fitbridge.parser.LineContent.Text;
-import com.fitbridge.parser.LineContent.Text.Role;
-import com.fitbridge.parser.LineContent.Total;
 import com.fitbridge.parser.LineContent.Unreadable;
 import com.fitbridge.parser.Question.Choice;
 import com.fitbridge.parser.Reading.Ambiguous;
@@ -19,7 +15,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 메모 한 개를 해석하는 동안의 상태. 줄을 날짜와 종목으로 묶고, 답하지 않은 질문이 있는 줄은 기록에서 뺀다.
@@ -49,7 +47,7 @@ final class MemoReader {
             MemoReader reader = new MemoReader(memo, questions);
             sets = reader.readLines(sets, referenceDate.getYear());
             lines.addAll(reader.lines);
-            sections.addAll(reader.resolve(referenceDate));
+            sections.addAll(reader.resolve(referenceDate, rules));
         }
         findSameDay(sections, questions);
         sections.forEach(section -> section.applyDate(questions));
@@ -57,10 +55,11 @@ final class MemoReader {
                 sessions(sections, rules), toMemoLines(lines), questions.inLineOrder(lines));
     }
 
-    private List<Section> resolve(LocalDate referenceDate) {
+    private List<Section> resolve(LocalDate referenceDate, UserRules rules) {
         List<Section> sections = new DateSplitter(memo.id(), referenceDate, questions).split(lines);
+        Set<String> names = rules.exerciseNames().stream().map(ExerciseNames::normalize).collect(Collectors.toCollection(HashSet::new));
         for (Section section : sections) {
-            splitByExercise(section);
+            ExerciseSplitter.split(section, questions, names);
             for (ExerciseGroup group : section.groups) {
                 group.resolve(questions, memo.id());
             }
@@ -78,7 +77,8 @@ final class MemoReader {
     private int readLines(int before, int referenceYear) {
         String[] texts = memo.content().split("\\R", -1);
         List<String> normalized = Arrays.stream(texts).map(MemoReader::normalize).toList();
-        List<String> rewritten = ListNumbers.strip(TableReader.toLines(normalized));
+        List<String> rows = TableReader.toLines(normalized);
+        List<String> rewritten = ListNumbers.strip(rows);
         int sets = before;
         for (int i = 0; i < texts.length; i++) {
             String text = rewritten.get(i);
@@ -92,8 +92,10 @@ final class MemoReader {
             List<? extends LineContent> parts = content instanceof Several several ? several.entries() : List.of(content);
             for (LineContent part : parts) {
                 Line line = new Line(memo.id(), i + 1, texts[i], part);
+                line.afterBlank = i > 0 && texts[i - 1].isBlank();
+                line.inTable = !Objects.equals(rows.get(i), normalized.get(i));
                 lines.add(line);
-                sets += line.entry() == null ? 0 : countSets(line.entry().reading());
+                sets += line.entry() == null ? 0 : line.entry().link() == Link.REPEAT ? 1 : countSets(line.entry().reading());
             }
             if (sets > WorkoutMemoParser.MAX_SETS) {
                 throw new TooManySetsException();
@@ -175,96 +177,6 @@ final class MemoReader {
                 section.sequence = count.merge(section.date, 1, Integer::sum);
             }
         }
-    }
-
-    // ---- 종목으로 나누기
-
-    private void splitByExercise(Section section) {
-        Set<Line> titles = findTitles(section);
-        section.titlePart = section.header == null ? null : BodyPart.inTitle(section.header.text);
-        ExerciseGroup current = null;
-        for (Line line : section.lines) {
-            switch (line.content) {
-                case Text text -> {
-                    if (titles.contains(line)) {
-                        current = section.startGroup(text.name());
-                        current.title = line;
-                        line.accept(LineKind.EXERCISE);
-                    } else {
-                        if (text.role() == Role.KNOWN_EXERCISE) {
-                            line.reject(LineKind.EXERCISE, ReasonCode.SETS_MISSING);
-                        } else {
-                            line.exclude(LineKind.NOTE, ReasonCode.NOTE);
-                        }
-                        if (text.role() == Role.BODY_PART) {
-                            current = null;
-                            section.titlePart = BodyPart.inTitle(text.name());
-                        }
-                    }
-                }
-                case Total total -> {
-                    line.exclude(LineKind.TOTAL, ReasonCode.TOTAL);
-                    section.totals.add(new Section.WrittenTotal(line, total, current, section.groups.size()));
-                }
-                case Excluded excluded -> line.exclude(excluded.kind(), excluded.reason());
-                case Unreadable unreadable -> line.reject(unreadable.kind(), unreadable.reason());
-                case Entry entry -> current = addEntry(section, current, line, entry);
-                case Several several -> throw new IllegalStateException("여러 종목을 적은 줄은 종목마다 나눠서 넣는다.");
-                case DateHeading heading -> {
-                    if (line.entry() != null) {
-                        current = addEntry(section, current, line, line.entry());
-                    }
-                }
-            }
-            if (line.content.isEndOfExercise()) {
-                current = null;
-            }
-        }
-    }
-
-    private static ExerciseGroup addEntry(Section section, ExerciseGroup current, Line line, Entry entry) {
-        if (entry.nameUnsure()) {
-            line.reject(LineKind.SET, ReasonCode.UNKNOWN_NOTATION);
-            return null;
-        }
-        ExerciseGroup group = current;
-        if (entry.name() != null && (current == null || !current.name.equals(entry.name()))) {
-            group = section.startGroup(entry.name());
-        }
-        if (group == null) {
-            boolean unread = entry.reading() instanceof Reading.Unreadable;
-            line.reject(LineKind.SET, unread ? ReasonCode.UNKNOWN_NOTATION : ReasonCode.NO_EXERCISE);
-            return null;
-        }
-        group.entries.add(line);
-        return group;
-    }
-
-    /** 바로 뒤에 종목 이름 없는 세트가 이어지는 글을 종목 이름으로 본다. */
-    private static Set<Line> findTitles(Section section) {
-        Set<Line> titles = new HashSet<>();
-        Line known = null;
-        Line maybe = null;
-        for (Line line : section.lines) {
-            if (line.content instanceof Text text) {
-                if (text.role() == Role.KNOWN_EXERCISE) {
-                    known = line;
-                } else if (text.role() == Role.MAYBE_EXERCISE) {
-                    maybe = line;
-                }
-            } else if (line.entry() != null) {
-                Line title = known != null ? known : maybe;
-                if (line.entry().name() == null && title != null) {
-                    titles.add(title);
-                }
-                known = null;
-                maybe = null;
-            } else if (line.content.isEndOfExercise()) {
-                known = null;
-                maybe = null;
-            }
-        }
-        return titles;
     }
 
     // ---- 결과

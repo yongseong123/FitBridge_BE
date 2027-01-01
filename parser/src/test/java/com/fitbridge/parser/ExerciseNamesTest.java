@@ -79,6 +79,39 @@ class ExerciseNamesTest {
         assertThat(ExerciseNames.standardName("스쾃")).isEqualTo("스쿼트");
     }
 
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(textBlock = """
+            벤치프레스 ✅, 벤치프레스
+            벤치프레스(바벨), 벤치프레스
+            벤치프레스 [메인], 벤치프레스
+            가슴 - 벤치프레스, 벤치프레스
+            가슴 벤치프레스, 벤치프레스
+            가슴: 벤치, 벤치프레스
+            덤벨 벤치프레스(플랫), 덤벨프레스
+            벤치프레스 (인클라인), 인클라인 벤치프레스
+            숄더프레스(덤벨), 덤벨 숄더프레스
+            하체 레그프레스, 레그프레스
+            힙쓰, 힙쓰러스트
+            """)
+    @DisplayName("기호와 괄호, 앞에 적은 부위만 다른 이름은 같은 종목으로 합친다")
+    void mergesDecoratedNames(String name, String standard) {
+        assertThat(ExerciseNames.standardName(name)).isEqualTo(standard);
+        assertThat(ExerciseNames.bodyPart(name)).isEqualTo(ExerciseNames.bodyPart(standard)).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"벤치프레스(클로즈그립)", "벤치프레스 (포즈)", "벤치프레스(친구 거)", "스쿼트(프론트)x", "인클라인", "레풀", "삼두 딥스"})
+    @DisplayName("괄호나 앞의 말이 종목을 바꿀 수 있으면 합치지 않는다")
+    void keepsMeaningfulWords(String name) {
+        assertThat(ExerciseNames.standardName(name)).isNull();
+    }
+
+    @Test
+    @DisplayName("저장한 별칭은 기호를 붙인 이름에도 적용한다")
+    void appliesAliasToDecoratedName() {
+        assertThat(ExerciseNames.standardName("특수기구 [메인]", Map.of("특수기구", "체스트프레스"))).isEqualTo("체스트프레스");
+    }
+
     @Test
     @DisplayName("종목 위에 적은 부위 제목은 종목의 부위로 확정하지 않고 참고로 돌려준다")
     void returnsTitlePart() {

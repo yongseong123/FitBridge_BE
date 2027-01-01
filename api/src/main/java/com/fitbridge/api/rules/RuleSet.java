@@ -1,9 +1,11 @@
 package com.fitbridge.api.rules;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import com.fitbridge.parser.BodyPart;
 import com.fitbridge.parser.Exercise;
@@ -18,19 +20,20 @@ public record RuleSet(List<Rule> rules) {
     public UserRules toUserRules() {
         Map<String, String> choices = new HashMap<>();
         Map<String, String> aliases = new HashMap<>();
+        Set<String> exercises = new HashSet<>();
         for (Rule rule : rules) {
-            if (rule.ruleType() == RuleType.EXERCISE_ALIAS) {
-                aliases.put(rule.scopeKey(), rule.choice());
-            } else if (!rule.ruleType().isForExercise()) {
-                choices.put(rule.questionKey(), rule.choice());
+            switch (rule.ruleType()) {
+                case EXERCISE_ALIAS -> aliases.put(rule.scopeKey(), rule.choice());
+                case EXERCISE_BODY_PART -> exercises.add(rule.scopeKey());
+                case SLASH_MEANING, NUMBER_ORDER, NEW_EXERCISE -> choices.put(rule.questionKey(), rule.choice());
             }
         }
-        return new UserRules(choices, aliases);
+        return new UserRules(choices, aliases, exercises);
     }
 
-    /** 표기의 해석을 뺀 종목 별칭 */
-    public RuleSet aliases() {
-        return new RuleSet(rules.stream().filter(rule -> rule.ruleType() == RuleType.EXERCISE_ALIAS).toList());
+    /** 질문의 답을 뺀, 종목에 붙인 규칙 */
+    public RuleSet forExercises() {
+        return new RuleSet(rules.stream().filter(rule -> rule.ruleType().isForExercise()).toList());
     }
 
     public Optional<Rule> forQuestion(String questionKey) {

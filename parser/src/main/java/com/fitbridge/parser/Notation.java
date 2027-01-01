@@ -16,8 +16,12 @@ final class Notation {
     private static final Pattern SHORT_KG = Pattern.compile("(\\d)\\s?k(?![a-z가-힣])", FLAGS);
     private static final Pattern SHORT_KM = Pattern.compile("(\\d)\\s?(?:k|킬로|키로)(?![a-z가-힣])", FLAGS);
     private static final Pattern SHORT_REPS_SETS = Pattern.compile("(\\d)\\s?r\\s*[,/x×*]?\\s*(\\d+)\\s?s(?![a-z가-힣])", FLAGS);
-    private static final Pattern SHORT_REPS = Pattern.compile("(\\d)\\s?r(?![a-z가-힣])", FLAGS);
+    private static final Pattern SHORT_REPS = Pattern.compile("(\\d)(?:r|\\sr(?!\\d))(?![a-z가-힣])", FLAGS);
     private static final Pattern SHORT_SECONDS = Pattern.compile("(\\d{2})s(?![a-z가-힣])", FLAGS);
+    /** {@code 62,5kg}. {@code 60,5kg}은 중량 두 개일 수 있어 원판으로 만들 수 있는 2.5와 7.5만 소수로 읽는다 */
+    private static final Pattern DECIMAL_COMMA = Pattern.compile("(?<![\\d,.])(\\d{0,2}[27]),5(?=\\s?(?:kg|lbs?|킬로|키로)(?![a-z가-힣]))", FLAGS);
+    /** {@code 5+회}는 {@code 5회+}와 같은 뜻이다 */
+    private static final Pattern OPEN_ENDED = Pattern.compile("(\\d)\\s*\\+\\s*(회|개|번|reps?)(?![a-z가-힣])", FLAGS);
     private static final Pattern POUND_MARK = Pattern.compile("(\\d)\\s?#(?!\\d)");
     private static final Pattern SHORT_FAIL = Pattern.compile("(\\d+)\\s?f(?![a-z가-힣])", FLAGS);
     /** {@code 1'30"} */
@@ -44,6 +48,8 @@ final class Notation {
         String result = UNDERSCORE.matcher(text).find() ? text.replace('_', ' ') : text;
         result = REPEATED_TIMES.matcher(result).replaceAll("x");
         result = (distance ? SHORT_KM : SHORT_KG).matcher(result).replaceAll(distance ? "$1km" : "$1kg");
+        result = DECIMAL_COMMA.matcher(result).replaceAll("$1.5");
+        result = OPEN_ENDED.matcher(result).replaceAll("$1$2+");
         result = SHORT_REPS_SETS.matcher(result).replaceAll("$1rep $2set");
         result = SHORT_REPS.matcher(result).replaceAll("$1rep");
         result = SHORT_SECONDS.matcher(result).replaceAll("$1초");

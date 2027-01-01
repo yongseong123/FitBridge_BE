@@ -1,6 +1,7 @@
 package com.fitbridge.parser;
 
 import com.fitbridge.parser.LineContent.Entry;
+import com.fitbridge.parser.LineContent.Entry.Link;
 import com.fitbridge.parser.LineContent.Total;
 import com.fitbridge.parser.Question.Choice;
 import com.fitbridge.parser.Reading.Ambiguous;
@@ -38,6 +39,10 @@ final class ExerciseGroup {
     final List<Line> entries = new ArrayList<>();
     /** 종목 이름만 적은 줄. 없으면 {@code null} */
     Line title;
+    /** 이 종목의 줄 사이에 빈 줄이 있는지 */
+    boolean spaced;
+    /** 이 종목의 세트를 모두 찾았는지. 어느 종목의 것인지 확인하지 못한 줄이 아래에 있으면 합계를 비교하지 않는다 */
+    boolean complete = true;
 
     private final Map<Line, Reading> readings = new HashMap<>();
     private Unit unit;
@@ -49,6 +54,11 @@ final class ExerciseGroup {
         this.titlePart = titlePart;
     }
 
+    void add(Line line) {
+        spaced |= line.afterBlank && (title != null || !entries.isEmpty());
+        entries.add(line);
+    }
+
     void resolve(Questions questions, String memoId) {
         Set<Unit> units = EnumSet.noneOf(Unit.class);
         entries.forEach(line -> units.addAll(line.entry().units()));
@@ -57,6 +67,10 @@ final class ExerciseGroup {
         int numbered = countNumberedSets();
         for (Line line : entries) {
             Entry entry = line.entry();
+            if (entry.link() == Link.REPEAT) {
+                repeat(line, numbered, questions, memoId);
+                continue;
+            }
             boolean assistedWeight = entry.hasWeight() && (ASSISTED.matcher(name).find()
                     || BODYWEIGHT.matcher(name).find() && MAYBE_NEGATIVE.matcher(LineReader.normalize(line.text)).find());
             Reading reading = assistedWeight ? SetReader.UNKNOWN : withoutSetNumber(entry, numbered);
@@ -70,7 +84,62 @@ final class ExerciseGroup {
         if (trailing != null) {
             askTrailingWeight(trailing, withoutWeight, questions, memoId);
         }
+        entries.forEach(line -> askLastSet(line, questions));
+        SideLines.join(entries, questions);
         checkDeclaredSets(questions);
+    }
+
+    /** {@code 동일}은 앞 줄이 한 세트일 때만 그 세트를 한 번 더 한 것으로 읽는다. 여러 세트면 몇 세트를 더 했는지 알 수 없다. */
+    private void repeat(Line line, int numbered, Questions questions, String memoId) {
+        int index = entries.indexOf(line);
+        Line before = index == 0 ? null : entries.get(index - 1);
+        if (before != null && before.verdict() == Verdict.REVIEW) {
+            line.waitFor(LineKind.SET, before);
+            readings.put(line, readings.get(before));
+        } else if (before != null && before.verdict() == Verdict.READY && readings.get(before) instanceof Sets sets
+                && sets.values().size() == 1 && sets.values().getFirst().outcome() == SetOutcome.SUCCESS
+                && !before.entry().warmup() && !before.entry().link().isSide()) {
+            line.decidedBy(ResolvedBy.GROUP);
+            if (before.evidence() != null) {
+                line.decidedBy(before.evidence());
+            }
+            Integer number = line.entry().setNumber();
+            Reading reading = number == null ? sets
+                    : withoutSetNumber(new Sets(Collections.nCopies(number, sets.values().getFirst())), sets, number, numbered);
+            readings.put(line, answer(line, number != null && numbered < 2 ? SetReader.UNKNOWN : reading, questions, memoId));
+        } else {
+            reject(line, ReasonCode.UNKNOWN_NOTATION);
+        }
+    }
+
+    /** {@code 60kg 10회 3세트} 다음 줄의 {@code 마지막 세트 8회}는 세 세트 중 마지막일 수도, 한 세트 더 한 것일 수도 있다. */
+    private void askLastSet(Line line, Questions questions) {
+        int index = entries.indexOf(line);
+        if (line.entry().link() != Link.LAST || index == 0 || line.verdict() != Verdict.READY || line.sets.isEmpty()) {
+            return;
+        }
+        Line before = entries.get(index - 1);
+        int count = line.sets.size();
+        if (before.verdict() != Verdict.READY || before.sets.size() <= count) {
+            return;
+        }
+        String key = QuestionType.LAST_SET + ":" + line.memoId + ":" + line.number;
+        String answer = null;
+        for (Line target : List.of(before, line)) {
+            answer = questions.ask(target, key, QuestionType.LAST_SET, LineReader.normalize(line.text), lastSetChoices(before.sets.size(), count));
+        }
+        if (answer == null) {
+            List.of(before, line).forEach(target -> target.review(QuestionType.LAST_SET, key));
+        } else if (answer.equals(Question.EXCLUDE)) {
+            List.of(before, line).forEach(Line::excludeByUser);
+        } else if (answer.equals("INCLUDED")) {
+            before.sets = before.sets.subList(0, before.sets.size() - count);
+        }
+    }
+
+    static List<Choice> lastSetChoices(int sets, int last) {
+        return List.of(new Choice("INCLUDED", "앞에 적은 " + sets + "세트 중 마지막 " + last + "세트 (모두 " + sets + "세트)"),
+                new Choice("ADDED", last + "세트 더 (모두 " + (sets + last) + "세트)"));
     }
 
     /** @return {@code 1세트}부터 빠짐없이 이어지면 마지막 번호, 이어지지 않으면 -1, 1세트로 시작하지 않으면 0 */
@@ -86,18 +155,27 @@ final class ExerciseGroup {
      * {@code 1세트}, {@code 2세트}, {@code 3세트}로 이어지면 순번이다. 2세트까지만 있으면 둘째 줄이 두 세트일 수도 있어 묻는다.
      */
     private static Reading withoutSetNumber(Entry entry, int numbered) {
-        if (entry.setNumber() == null || numbered == 0 || numbered == 1) {
-            return entry.reading();
+        return entry.setNumber() == null ? entry.reading()
+                : withoutSetNumber(entry.reading(), entry.unnumbered(), entry.setNumber(), numbered);
+    }
+
+    /**
+     * @param counted 앞의 숫자를 세트 수로 본 해석
+     * @param ordered 앞의 숫자를 순번으로 본 해석
+     */
+    private static Reading withoutSetNumber(Reading counted, Reading ordered, int number, int numbered) {
+        if (numbered == 0 || numbered == 1) {
+            return counted;
         }
         if (numbered > 2) {
-            return entry.unnumbered();
+            return ordered;
         }
         if (numbered < 0) {
-            return entry.setNumber() > 1 ? SetReader.UNKNOWN : entry.reading();
+            return number > 1 ? SetReader.UNKNOWN : counted;
         }
         Map<Choice, Reading> options = new LinkedHashMap<>();
-        options.put(new Choice("ORDER", "첫째, 둘째 세트 (순서)"), entry.unnumbered());
-        options.put(new Choice("COUNT", "한 세트, 두 세트 (세트 수)"), entry.reading());
+        options.put(new Choice("ORDER", "첫째, 둘째 세트 (순서)"), ordered);
+        options.put(new Choice("COUNT", "한 세트, 두 세트 (세트 수)"), counted);
         return new Ambiguous(QuestionType.SET_NUMBER, "1세트, 2세트", Ambiguous.Scope.EXERCISE, "N세트", options);
     }
 
@@ -382,7 +460,7 @@ final class ExerciseGroup {
 
     /** 답을 기다리는 줄이나 사용자가 뺀 줄이 없어 합계를 비교할 수 있는지 */
     boolean isSettled() {
-        return entries.stream().allMatch(line ->
+        return complete && entries.stream().allMatch(line ->
                 line.verdict() == Verdict.READY || line.verdict() == Verdict.UNPARSED);
     }
 

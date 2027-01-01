@@ -127,7 +127,7 @@ class ReportsTest extends ApiTest {
     @DisplayName("부위와 종목은 표준 이름으로 묶고, 모르는 종목도 빼지 않고 알린다")
     void groupsByBodyPartAndExercise() throws Exception {
         long userId = newUser();
-        save(userId, Map.of(), """
+        save(userId, Map.of("NEW_EXERCISE:특수기구", "NEW"), """
                 2026-12-21
                 벤치 60kg 10회 2세트
                 특수 기구 40kg 15회

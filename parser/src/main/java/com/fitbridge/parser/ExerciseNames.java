@@ -1,14 +1,17 @@
 package com.fitbridge.parser;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * 종목 이름을 표준 이름으로 연결한다. 이름 전체가 같을 때만 연결하고 일부만 보고 짐작하지 않는다.
+ * 기호와 {@code [메인]}, 앞에 적은 부위처럼 종목을 바꾸지 않는 말은 떼고 견준다.
  *
  * <p>{@code 로우}, {@code 벤트오버 로우}, {@code 컬}처럼 여러 종목일 수 있는 이름은 사전에 넣지 않는다.
  */
@@ -29,10 +32,10 @@ public final class ExerciseNames {
             new Entry(BodyPart.CHEST, List.of("덤벨플라이", "dumbbell fly")),
             new Entry(BodyPart.CHEST, List.of("케이블 크로스오버", "크로스오버", "cable crossover")),
             new Entry(BodyPart.CHEST, List.of("딥스", "dips")),
-            new Entry(BodyPart.CHEST, List.of("푸시업", "푸쉬업", "팔굽혀펴기", "push up", "push-up", "pushup")),
+            new Entry(BodyPart.CHEST, List.of("푸시업", "푸쉬업", "팔굽혀펴기", "팔굽", "push up", "push-up", "pushup")),
             new Entry(BodyPart.BACK, List.of("풀업", "턱걸이", "pull up", "pull-up", "pullup")),
             new Entry(BodyPart.BACK, List.of("친업", "chin up", "chin-up", "chinup")),
-            new Entry(BodyPart.BACK, List.of("랫풀다운", "렛풀다운", "랫 풀 다운", "랫풀", "렛풀", "lat pulldown", "lat pull down")),
+            new Entry(BodyPart.BACK, List.of("랫풀다운", "렛풀다운", "랫 풀 다운", "랫풀", "렛풀", "레풀다운", "lat pulldown", "lat pull down")),
             new Entry(BodyPart.BACK, List.of("바벨로우", "바벨 로우", "벤트오버 바벨로우", "barbell row")),
             new Entry(BodyPart.BACK, List.of("덤벨로우", "원암 덤벨로우", "dumbbell row")),
             new Entry(BodyPart.BACK, List.of("시티드 로우", "시티드 케이블 로우", "시티드로우 머신", "seated row", "seated cable row")),
@@ -46,7 +49,7 @@ public final class ExerciseNames {
             new Entry(BodyPart.LEGS, List.of("루마니안 데드리프트", "루마니안 데드", "루데", "RDL", "romanian deadlift")),
             new Entry(BodyPart.LEGS, List.of("스모 데드리프트", "스모 데드", "sumo deadlift")),
             new Entry(BodyPart.LEGS, List.of("스티프 레그 데드리프트", "스티프 데드리프트", "stiff leg deadlift")),
-            new Entry(BodyPart.LEGS, List.of("스쿼트", "스쾃", "백스쿼트", "백스쾃", "바벨 스쿼트", "바벨 백스쿼트", "squat", "back squat")),
+            new Entry(BodyPart.LEGS, List.of("스쿼트", "스쾃", "스콰트", "백스쿼트", "백스쾃", "바벨 스쿼트", "바벨 백스쿼트", "squat", "back squat")),
             new Entry(BodyPart.LEGS, List.of("프론트 스쿼트", "프론트 스쾃", "front squat")),
             new Entry(BodyPart.LEGS, List.of("브이스쿼트", "V스쿼트", "v squat")),
             new Entry(BodyPart.LEGS, List.of("힙 어덕션", "이너타이", "hip adduction")),
@@ -59,7 +62,7 @@ public final class ExerciseNames {
             new Entry(BodyPart.LEGS, List.of("레그컬", "leg curl")),
             new Entry(BodyPart.LEGS, List.of("런지", "lunge", "lunges")),
             new Entry(BodyPart.LEGS, List.of("워킹 런지", "walking lunge")),
-            new Entry(BodyPart.LEGS, List.of("힙쓰러스트", "힙 쓰러스트", "힙스러스트", "hip thrust")),
+            new Entry(BodyPart.LEGS, List.of("힙쓰러스트", "힙 쓰러스트", "힙스러스트", "힙쓰", "hip thrust")),
             new Entry(BodyPart.LEGS, List.of("카프레이즈", "calf raise")),
             new Entry(BodyPart.SHOULDERS, List.of("오버헤드프레스", "OHP", "밀리터리프레스", "밀프", "바벨 오버헤드프레스", "바벨 숄더프레스", "overhead press", "military press")),
             new Entry(BodyPart.SHOULDERS, List.of("덤벨 숄더프레스", "덤벨 숄더 프레스", "덤숄프", "dumbbell shoulder press")),
@@ -93,8 +96,8 @@ public final class ExerciseNames {
     private static final Map<BodyPart, List<String>> MOVES = Map.of(
             BodyPart.CHEST, List.of("벤치프레스", "벤치", "벤프", "체스트프레스", "체스트플라이", "펙덱", "팩덱", "펙덱플라이", "버터플라이", "케이블플라이",
                     "덤벨플라이", "머신플라이", "플라이머신", "크로스오버", "딥스", "체스트딥스", "푸시업", "푸쉬업", "인클라인프레스", "디클라인프레스", "플랫프레스",
-                    "플랫머신프레스", "인클라인머신프레스", "인클라인스미스프레스", "덤벨프레스", "덤벨풀오버", "인클라인플라이", "benchpress", "bench", "chestfly", "cablefly", "chestpress", "pushup"),
-            BodyPart.BACK, List.of("풀업", "친업", "턱걸이", "랫풀다운", "렛풀다운", "랫풀", "렛풀", "암풀다운", "롱풀", "롱풀로우", "하이로우", "로우로우",
+                    "인클라인", "인클", "디클라인", "플랫머신프레스", "인클라인머신프레스", "인클라인스미스프레스", "덤벨프레스", "덤벨풀오버", "인클라인플라이", "benchpress", "bench", "chestfly", "cablefly", "chestpress", "pushup"),
+            BodyPart.BACK, List.of("풀업", "친업", "턱걸이", "랫풀다운", "렛풀다운", "랫풀", "렛풀", "레풀", "레풀다운", "암풀다운", "롱풀", "롱풀로우", "하이로우", "로우로우",
                     "머신로우", "케이블로우", "바벨로우", "덤벨로우", "티바로우", "t바로우", "벤트오버로우", "시티드로우", "원암로우", "인버티드로우", "체스트서포티드로우", "펜들레이로우",
                     "백익스텐션", "하이퍼익스텐션", "굿모닝", "랙풀", "데드리프트", "슈러그", "latpulldown", "seatedrow", "pullup", "chinup", "deadlift", "barbellrow"),
             BodyPart.LEGS, List.of("스쿼트", "스쾃", "레그프레스", "레그익스텐션", "레그컬", "런지", "런지워크", "스텝업", "힙쓰러스트", "힙스러스트", "힙쓰러스트머신",
@@ -122,6 +125,14 @@ public final class ExerciseNames {
     private static final Pattern SIDE_WORDS = Pattern.compile("\\([^)]*\\)|\\[[^\\]]*]|(?<=\\S\\s)(?:머신|machine|밴드)\\s*$", Pattern.CASE_INSENSITIVE);
     /** 이보다 길면 종목 이름이 아니라 문장이다 */
     private static final int MAX_NAME_LENGTH = 40;
+
+    private static final Pattern MARKS = Pattern.compile("[✔✓✅☑]|[!.~\\s]+$");
+    private static final Pattern BRACKETS = Pattern.compile("\\s*(?:\\(([^()]*)\\)|\\[([^\\[\\]]*)])\\s*");
+    /** 괄호에 적어도 종목이 달라지지 않는 말 */
+    private static final Pattern NEUTRAL = Pattern.compile("메인|보조|본운동|본세트|마무리|워밍업|기본|가볍게|무겁게|main");
+    /** 이름 앞에 적은 부위 */
+    private static final Pattern PART_PREFIX = Pattern.compile(
+            "^(가슴|등|하체|다리|어깨|이두|삼두|팔|복근|복부|코어|유산소)\\s*(?:운동)?(?:\\s*[-:/·>]\\s*|\\s+)(?=\\S)");
 
     private static final Map<String, String> STANDARD_NAMES = new HashMap<>();
     private static final Map<String, BodyPart> BODY_PARTS = new HashMap<>();
@@ -160,9 +171,50 @@ public final class ExerciseNames {
      * @return 표준 이름. 모르는 종목이면 {@code null}
      */
     static String standardName(String name, Map<String, String> aliases) {
-        String normalized = normalize(name);
-        String alias = aliases.get(normalized);
-        return alias != null ? alias : STANDARD_NAMES.get(normalized);
+        for (String candidate : candidates(name)) {
+            String alias = aliases.get(candidate);
+            String standard = alias != null ? alias : STANDARD_NAMES.get(candidate);
+            if (standard != null) {
+                return standard;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 같은 종목을 가리키는 이름. 적힌 그대로가 가장 먼저다.
+     *
+     * <p>괄호 안의 {@code 바벨}, {@code 인클라인}은 종목을 바꾸는 말이라 떼지 않고 이름 앞에 붙여서 찾는다.
+     * {@code 삼두 딥스}의 딥스는 가슴 종목이므로, 앞에 적은 부위와 사전의 부위가 다르면 연결하지 않는다.
+     */
+    private static List<String> candidates(String name) {
+        List<String> result = new ArrayList<>(List.of(normalize(name)));
+        String plain = MARKS.matcher(name).replaceAll("");
+        Matcher brackets = BRACKETS.matcher(plain);
+        StringBuilder modifiers = new StringBuilder();
+        while (brackets.find()) {
+            String note = normalize(brackets.group(1) != null ? brackets.group(1) : brackets.group(2));
+            if (!note.isEmpty() && !NEUTRAL.matcher(note).matches()) {
+                if (!MODIFIERS.matcher(note).matches()) {
+                    return result;
+                }
+                modifiers.append(note);
+            }
+        }
+        String bare = brackets.replaceAll(" ").strip();
+        result.add(modifiers + normalize(bare));
+        if (modifiers.toString().equals("플랫")) {
+            // 벤치프레스는 따로 적지 않으면 플랫이다.
+            result.add(normalize(bare));
+        }
+        Matcher part = PART_PREFIX.matcher(bare);
+        if (part.find()) {
+            String rest = modifiers + normalize(bare.substring(part.end()));
+            if (BODY_PARTS.get(rest) != null && BODY_PARTS.get(rest) == BodyPart.inTitle(part.group(1))) {
+                result.add(rest);
+            }
+        }
+        return result;
     }
 
     /** @return 사전에 있는 표준 이름. 모르는 종목이면 {@code null} */
@@ -176,17 +228,19 @@ public final class ExerciseNames {
      * @return 주로 쓰는 부위. 사전에도 없고 이름만으로 확실하지 않으면 {@code null}
      */
     public static BodyPart bodyPart(String name) {
-        String normalized = normalize(name);
-        BodyPart known = BODY_PARTS.get(normalized);
-        if (known != null) {
-            return known;
+        List<String> candidates = candidates(name);
+        for (String candidate : candidates) {
+            BodyPart known = BODY_PARTS.get(candidate);
+            if (known != null) {
+                return known;
+            }
         }
         String bare = normalize(SIDE_WORDS.matcher(name.strip()).replaceAll(" "));
         BodyPart bareKnown = BODY_PARTS.get(bare);
         if (bareKnown != null) {
             return bareKnown;
         }
-        for (String candidate : List.of(normalized, bare)) {
+        for (String candidate : List.of(candidates.getFirst(), candidates.getLast(), bare)) {
             // 긴 동작부터 본다. 벤치딥스는 딥스가 아니라 벤치딥스의 부위를 쓴다.
             for (int start = 0; start < candidate.length(); start++) {
                 BodyPart part = PARTS_OF_MOVES.get(candidate.substring(start));

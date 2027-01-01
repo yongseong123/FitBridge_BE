@@ -8,6 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** 사람들이 적는 여러 날짜 표기. 입력은 모두 합성 메모다. */
@@ -22,7 +23,7 @@ class DateFormatTest {
     @ValueSource(strings = {
             "20261221", "2026 12 21", "2026_12_21", "2026. 12. 21. (월)", "26년 12월 21일", "<2026.12.21>", "월요일 2026.12.21",
             "운동일지 2026.12.21", "날짜: 2026.12.21", "📅 2026.12.21", "=== 2026-12-21 ===", "--- 2026.12.21 ---", "2026-12-21 19:30",
-            "2026년 12월 21일 오후 7:30", "Dec 21, 2026", "21 Dec 2026", "Monday, December 21, 2026 at 7:30 PM"})
+            "⛔ 2026-12-21", "2026-12-21 ❌", "2026년 12월 21일 오후 7:30", "Dec 21, 2026", "21 Dec 2026", "Monday, December 21, 2026 at 7:30 PM"})
     @DisplayName("연도가 있는 날짜는 묻지 않고 읽는다")
     void readsFullDate(String heading) {
         ParsedMemo result = parse(heading + "\n벤치 60kg 10회", Map.of());
@@ -41,6 +42,24 @@ class DateFormatTest {
         assertThat(question.type()).isEqualTo(QuestionType.MISSING_YEAR);
         assertThat(parse(memo, Map.of()).sessions()).isEmpty();
         assertThat(dates(parse(memo, Map.of(question.key(), "2026")))).containsExactly(DAY);
+    }
+
+    @ParameterizedTest(name = "{0}, 오늘 {1} → {2}")
+    @CsvSource(delimiter = '|', textBlock = """
+            12월 21일        | 2027-01-02 | 2026년, 2025년, 2024년, 2023년, 2027년 (아직 오지 않은 날)
+            12월 21일 (월)    | 2027-01-02 | 2026년, 2025년 (일요일), 2024년 (토요일), 2023년 (목요일), 2027년 (아직 오지 않은 날)
+            12/21 Sun       | 2027-01-02 | 2025년, 2026년 (월요일), 2024년 (토요일), 2023년 (목요일), 2027년 (아직 오지 않은 날)
+            일요일 12/21      | 2027-01-02 | 2025년, 2026년 (월요일), 2024년 (토요일), 2023년 (목요일), 2027년 (아직 오지 않은 날)
+            운동일 12/21      | 2027-01-02 | 2026년, 2025년, 2024년, 2023년, 2027년 (아직 오지 않은 날)
+            2월 29일         | 2027-01-02 | 2024년, 2027년 (없는 날짜), 2026년 (없는 날짜), 2025년 (없는 날짜), 2023년 (없는 날짜)
+            12월 21일        | 2026-12-21 | 2026년, 2025년, 2024년, 2023년, 2022년
+            """)
+    @DisplayName("연도를 물을 때 요일이 맞는 해를 먼저, 아직 오지 않은 날을 나중에 보여준다")
+    void ordersYears(String heading, LocalDate today, String expected) {
+        ParsedMemo result = parser.parse(new Memo("memo-1", heading + "\n벤치 60kg 10회"), today, Map.of());
+
+        assertThat(onlyQuestion(result).choices()).extracting(Question.Choice::label)
+                .containsExactly((expected + ", 기록하지 않음").split(", "));
     }
 
     @ParameterizedTest

@@ -59,6 +59,9 @@ final class DateReader {
 
     private static final Pattern WEEKDAY = Pattern.compile("^\\s*[(\\[]?(?:[월화수목금토일](?:요일)?|" + ENGLISH_WEEKDAY + ")[)\\]]?(?=$|[\\s,:·-])",
             Pattern.CASE_INSENSITIVE);
+    private static final List<String> WEEKDAYS = List.of("mon", "tue", "wed", "thu", "fri", "sat", "sun");
+    private static final Pattern WEEKDAY_AT_END = Pattern.compile(
+            "(?<![가-힣])[(\\[]?([월화수목금토일](?:요일)?|" + ENGLISH_WEEKDAY + ")[)\\]]?[\\s,.]+$", Pattern.CASE_INSENSITIVE);
     /** 날짜 앞에 붙은 말. {@code 월요일 2026.12.21}, {@code 날짜: 12/21} */
     private static final Pattern LABEL_BEFORE_DATE = Pattern.compile(
             "^(?:(?:날짜|일자|date|일지|오늘(?:의)?(?:\\s*운동)?|운동\\s*(?:일지|기록|일기|노트|날짜|일)?)\\s*[:\\-]?\\s*)?"
@@ -89,7 +92,11 @@ final class DateReader {
         }
         Matcher label = LABEL_BEFORE_DATE.matcher(line);
         if (label.find() && label.end() > 0) {
-            return readDate(line.substring(label.end()), currentYear);
+            DateHeading labelled = readDate(line.substring(label.end()), currentYear);
+            DayOfWeek weekday = labelled == null || labelled.weekday() != null ? null : WEEKDAY_AT_END.matcher(label.group()).results()
+                    .map(match -> weekday(match.group(1))).findFirst().orElse(null);
+            return weekday == null ? labelled : new DateHeading(labelled.form(), labelled.date(), labelled.year(), labelled.month(),
+                    labelled.day(), weekday, labelled.entry());
         }
         Matcher title = TITLE_BEFORE_DATE.matcher(line);
         if (title.matches() && !LineReader.isExercise(title.group(1)) && !LineReader.isPlan(title.group(1))) {
@@ -169,10 +176,17 @@ final class DateReader {
         if (!label.isEmpty() && !LineReader.BODY_PART.matcher(label).matches()) {
             return null;
         }
-        int korean = named ? weekday.group().replaceAll("[\\s(\\[]", "").charAt(0) : ' ';
-        int index = "월화수목금토일".indexOf(korean);
-        return index < 0 ? DateHeading.unknown(Form.UNSUPPORTED)
-                : new DateHeading(Form.DAY_OF_MONTH, null, 0, 0, number(matcher, 1), DayOfWeek.of(index + 1), null);
+        DayOfWeek day = named ? weekday(weekday.group()) : null;
+        return day == null ? DateHeading.unknown(Form.UNSUPPORTED)
+                : new DateHeading(Form.DAY_OF_MONTH, null, 0, 0, number(matcher, 1), day, null);
+    }
+
+    /** @return {@code (월)}, {@code Monday}의 요일. 요일이 아니면 {@code null} */
+    private static DayOfWeek weekday(String text) {
+        String name = text.replaceAll("[\\s(\\[]", "").toLowerCase(Locale.ROOT);
+        int korean = name.isEmpty() ? -1 : "월화수목금토일".indexOf(name.charAt(0));
+        int index = korean >= 0 ? korean : name.length() < 3 ? -1 : WEEKDAYS.indexOf(name.substring(0, 3));
+        return index < 0 ? null : DayOfWeek.of(index + 1);
     }
 
     /** {@code 26.12.21}, {@code 26/12/21}, {@code 261221}. 최근 몇 해가 아니면 연도로 보지 않는다. */
@@ -248,7 +262,12 @@ final class DateReader {
 
     private static DateHeading withoutYear(Form form, int month, int day, String rest) {
         return isMonthDay(month, day)
-                ? new DateHeading(form, null, 0, month, day, null, entryAfterDate(rest)) : DateHeading.unknown(Form.INVALID);
+                ? new DateHeading(form, null, 0, month, day, weekdayOf(rest), entryAfterDate(rest)) : DateHeading.unknown(Form.INVALID);
+    }
+
+    private static DayOfWeek weekdayOf(String rest) {
+        Matcher weekday = WEEKDAY.matcher(rest);
+        return weekday.find() ? weekday(weekday.group()) : null;
     }
 
     /** 날짜와 같은 줄에 적힌 운동 기록. {@code 가슴 1시간}처럼 부위와 시간만 있으면 제목으로 본다. */

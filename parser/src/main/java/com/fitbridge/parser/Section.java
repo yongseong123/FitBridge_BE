@@ -65,8 +65,8 @@ final class Section {
 
     /** 기록했거나 확인하면 기록이 될 세트가 있는지 */
     boolean hasRecord() {
-        return groups.stream().flatMap(group -> group.entries.stream())
-                .anyMatch(line -> !line.sets.isEmpty() || line.verdict() == Verdict.REVIEW);
+        return lines.stream().anyMatch(line -> line.verdict() == Verdict.REVIEW)
+                || groups.stream().flatMap(group -> group.entries.stream()).anyMatch(line -> !line.sets.isEmpty());
     }
 
     /** {@code 총 70회}를 바로 앞 종목이나 그날 전체의 기록과 비교한다. */

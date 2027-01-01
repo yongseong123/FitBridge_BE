@@ -5,9 +5,12 @@ import com.fitbridge.parser.LineContent.DateHeading.Form;
 import com.fitbridge.parser.Question.Choice;
 import com.fitbridge.parser.Section.State;
 import java.time.LocalDate;
+import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -153,7 +156,7 @@ final class DateSplitter {
         if (previous == null) {
             yearKey = QuestionType.MISSING_YEAR + ":" + memoId;
             String answer = questions.ask(line, yearKey, QuestionType.MISSING_YEAR,
-                    heading.month() + "월 " + heading.day() + "일", yearChoices());
+                    heading.month() + "월 " + heading.day() + "일", yearChoices(heading));
             if (answer == null) {
                 return pending(line, State.PENDING, yearKey);
             }
@@ -196,11 +199,30 @@ final class DateSplitter {
                 new Choice("WEIGHT_PER_SET", "세트별 중량"));
     }
 
-    private List<Choice> yearChoices() {
-        return IntStream.range(0, YEAR_CHOICES)
-                .mapToObj(i -> String.valueOf(referenceDate.getYear() - i))
-                .map(year -> new Choice(year, year + "년"))
+    /** 적힌 요일과 맞는 해를 먼저, 아직 오지 않은 날을 나중에 보여준다. 고를 수 있는 해는 언제나 같다. */
+    private List<Choice> yearChoices(DateHeading heading) {
+        return IntStream.range(0, YEAR_CHOICES).mapToObj(i -> referenceDate.getYear() - i)
+                .sorted(Comparator.comparingInt(year -> doubt(DateReader.dateOrNull(year, heading.month(), heading.day()), heading)))
+                .map(year -> new Choice(String.valueOf(year), year + "년"
+                        + note(DateReader.dateOrNull(year, heading.month(), heading.day()), heading)))
                 .toList();
+    }
+
+    private int doubt(LocalDate date, DateHeading heading) {
+        return date == null ? 3 : date.isAfter(referenceDate) ? 2 : isOtherWeekday(date, heading) ? 1 : 0;
+    }
+
+    private String note(LocalDate date, DateHeading heading) {
+        return switch (doubt(date, heading)) {
+            case 3 -> " (없는 날짜)";
+            case 2 -> " (아직 오지 않은 날)";
+            case 1 -> " (" + date.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + ")";
+            default -> "";
+        };
+    }
+
+    private static boolean isOtherWeekday(LocalDate date, DateHeading heading) {
+        return heading.weekday() != null && date.getDayOfWeek() != heading.weekday();
     }
 
     /** 앞 날짜와 가장 가까운 해. 12월 31일 다음의 1월 1일은 다음 해이고, 최근 날짜부터 적은 메모에서는 그 반대다. */

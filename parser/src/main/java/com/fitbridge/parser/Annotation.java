@@ -57,7 +57,7 @@ final class Annotation {
     private static final Pattern MATTERS = Pattern.compile(
             "못|안\\s*[되됨함하했]|않|실패|성공|완료|취소|빼|뺐|제외|보조|도움|도와|어시|스팟|남|부족|미만|이하|이상|넘|정도|쯤|약간만|까지|포함|추가|더|덜|대신|씩|마다"
                     + "|하프|절반|좌|우측|왼|오른|번갈|목표(?!\\s*달성)|계획(?!대로)|예정(?!보다|대로)|도전|중단|포기|스킵|패스|예상|가능|할\\s*것|하자|원판|빈\\s*봉|빈\\s*바|맨몸|각|휴식|쉬"
-                    + "|正|\\bx\\b|[xo○●×✓✔✅☑/|]\\s*$", FLAGS);
+                    + "|正|\\bx\\b|[xo○●×✓✔✅☑/|]\\s*$|[❌👎🚫⛔🙅❎✕✖]", FLAGS);
     /** 세트 뒤에 기호 없이 이어 적어도 느낌이나 평가로 볼 수 있는 말 */
     private static final Pattern FEELING = Pattern.compile(
             "힘들|힘듦|힘듬|쉬웠|쉬움|쉽|가벼|가볍|무거|무겁|좋|최고|최악|굿|\\bgood\\b|\\bnice\\b|\\beasy\\b|\\bhard\\b|\\bheavy\\b|\\blight\\b|자극|느낌|컨디션"

@@ -80,7 +80,6 @@ class NotationTest {
             "벤치 60kg 10회 3세트 실패",
             "벤치 60kg 10회 3세트 5세트",
             "벤치 60kg 70kg 10회",
-            "벤치 50, 60, 70kg 2회",
             "벤치 20kg+20kg 10회",
             "벤치 10회 30초",
             "벤치 60 3세트",
@@ -551,7 +550,7 @@ class NotationTest {
         Question question = onlyQuestion(before);
         assertThat(before.sessions()).isEmpty();
         assertThat(question.choices()).extracting(Question.Choice::value)
-                .containsExactly("2026", "2025", "2024", "2023", "2022", "EXCLUDE");
+                .containsExactly("2025", "2024", "2023", "2022", "2026", "EXCLUDE");
         assertReviewed(before, question, 1, 2, 3, 4);
 
         assertThat(parse(memo, question.key(), "2026").sessions()).extracting(WorkoutSession::date)

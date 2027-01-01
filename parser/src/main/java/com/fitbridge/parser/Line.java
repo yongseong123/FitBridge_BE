@@ -2,6 +2,7 @@ package com.fitbridge.parser;
 
 import com.fitbridge.parser.LineContent.DateHeading;
 import com.fitbridge.parser.LineContent.Entry;
+import com.fitbridge.parser.LineContent.Entry.Link;
 import com.fitbridge.parser.Token.Label;
 import com.fitbridge.parser.Token.Type;
 import java.math.BigDecimal;
@@ -22,6 +23,11 @@ final class Line {
     final LineContent content;
     /** 이 줄에 적용되는 질문. 이미 답한 질문도 포함한다 */
     final Set<String> questionKeys = new LinkedHashSet<>();
+
+    /** 바로 위가 빈 줄인지 */
+    boolean afterBlank;
+    /** 머리글이 있는 표의 줄인지. 종목 열에 적은 이름은 확인하지 않아도 종목이다 */
+    boolean inTable;
 
     LocalDate date;
     /** 해석을 정한 사용자의 답이나 규칙. 없으면 {@code null} */
@@ -80,7 +86,7 @@ final class Line {
         tokens.addAll(List.of(reps(heading.month()), COMMA, reps(heading.day())));
         Reading reading = answer.equals("REPS_PER_SET")
                 ? SetReader.read(tokens) : new Reading.Unreadable(ReasonCode.REPS_MISSING);
-        entry = new Entry(null, false, reading, false, false, Set.of(), null, null, List.of());
+        entry = new Entry(null, false, reading, false, false, Set.of(), null, null, List.of(), Link.NONE);
     }
 
     private static Token reps(int value) {
@@ -102,8 +108,26 @@ final class Line {
 
     /** 앞 줄의 질문에 답해야 정할 수 있는 줄 */
     void waitFor(Line earlier) {
+        waitFor(kind, earlier);
+    }
+
+    void waitFor(LineKind newKind, Line earlier) {
         questionKeys.add(earlier.pendingKey);
-        set(kind, Verdict.REVIEW, earlier.reason, earlier.pendingKey);
+        set(newKind, Verdict.REVIEW, earlier.reason, earlier.pendingKey);
+    }
+
+    /** 이름으로 읽은 말이 종목이 아니라는 답에 따라 앞 종목의 세트로 바꾼다. */
+    void leaveOutName() {
+        String name = entry.name();
+        entry = entry.withoutName();
+        leaveOut(name);
+    }
+
+    /** 기록하지 않는 말을 더한다. */
+    void leaveOut(String text) {
+        List<String> leftOut = new ArrayList<>(entry.leftOut());
+        leftOut.add(text);
+        entry = entry.leftOut(List.copyOf(leftOut));
     }
 
     void reject(LineKind newKind, ReasonCode newReason) {
@@ -120,6 +144,15 @@ final class Line {
 
     void excludeByUser() {
         exclude(kind, ReasonCode.EXCLUDED_BY_USER);
+    }
+
+    void linkTo(LineContent.Entry.Link link) {
+        entry = entry.link(link);
+    }
+
+    /** 줄 전체를 기록하지 않는 말로 바꾼다. */
+    void leaveOutAll(String text) {
+        entry = entry.leftOut(List.of(text));
     }
 
     private void set(LineKind newKind, Verdict newVerdict, ReasonCode newReason, String newKey) {

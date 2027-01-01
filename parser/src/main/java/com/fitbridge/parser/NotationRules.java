@@ -32,19 +32,33 @@ public final class NotationRules {
             Map.entry("NUMBER_ORDER:N N N( N)+", Set.of("REPS_PER_SET", "WEIGHT_THEN_REPS")),
             Map.entry("NUMBER_ORDER:N/N N/N", Set.of("WEIGHTS_REPS", "REPS_WEIGHTS", "PAIRS")),
             Map.entry("NUMBER_ORDER:N/N/N N/N/N", Set.of("WEIGHTS_REPS", "REPS_WEIGHTS")),
+            Map.entry("NUMBER_ORDER:N×N(,N)+", Set.of("WEIGHT_THEN_REPS")),
+            Map.entry("NUMBER_ORDER:W~W R", Set.of("EACH_WEIGHT", "LAST_WEIGHT")),
             Map.entry("NUMBER_ORDER:N+N", Set.of("REPS_PER_SET", "ONE_SET", "FIRST_ONLY")),
             Map.entry("NUMBER_ORDER:N+N(+N)+", Set.of("REPS_PER_SET", "ONE_SET")));
+
+    /** 처음 보는 이름마다 묻는 질문. 뒤에 {@link ExerciseNames#normalize}한 이름이 붙는다 */
+    private static final String NEW_EXERCISE = QuestionType.NEW_EXERCISE + ":";
+    /** 이보다 긴 말은 종목 이름이라기보다 문장이라 저장하지 않는다 */
+    private static final int MAX_NAME_LENGTH = 50;
+    private static final Set<String> NEW_EXERCISE_CHOICES = Set.of("NEW", "PREVIOUS");
 
     private NotationRules() {
     }
 
     /** 이 질문의 답을 저장할 수 있는지 */
     public static boolean isSavable(String questionKey) {
-        return CHOICES.containsKey(questionKey);
+        return CHOICES.containsKey(questionKey) || isNewExercise(questionKey);
     }
 
     /** 이 질문에 이 선택지를 저장할 수 있는지 */
     public static boolean isSavable(String questionKey, String choice) {
-        return isSavable(questionKey) && CHOICES.get(questionKey).contains(choice);
+        return isSavable(questionKey)
+                && (isNewExercise(questionKey) ? NEW_EXERCISE_CHOICES : CHOICES.get(questionKey)).contains(choice);
+    }
+
+    private static boolean isNewExercise(String questionKey) {
+        String name = questionKey.startsWith(NEW_EXERCISE) ? questionKey.substring(NEW_EXERCISE.length()) : "";
+        return !name.isEmpty() && name.length() <= MAX_NAME_LENGTH && name.equals(ExerciseNames.normalize(name));
     }
 }

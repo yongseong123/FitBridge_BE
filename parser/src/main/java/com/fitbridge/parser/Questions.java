@@ -103,6 +103,8 @@ final class Questions {
             case DATE_ORDER -> "'" + sample + "'은 어떤 순서로 적은 날짜인가요?";
             case MISSING_MONTH -> "'" + sample + "'은 언제인가요?";
             case SET_NUMBER -> "'" + sample + "'는 순서인가요, 세트 수인가요?";
+            case LAST_SET -> "'" + sample + "' 줄은 앞에 적은 세트에 들어 있나요, 더 한 세트인가요?";
+            case NEW_EXERCISE -> "'" + sample + "' 줄은 새 종목인가요, 앞 종목의 세트인가요?";
             case TIME_FORMAT -> "'" + sample + "'은 어떤 시간인가요?";
             case SAME_DAY_SESSION -> "'" + sample + "'이 두 번 나옵니다. 따로 한 운동인가요?";
         };

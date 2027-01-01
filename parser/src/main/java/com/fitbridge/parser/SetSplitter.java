@@ -50,7 +50,7 @@ final class SetSplitter {
             return UNKNOWN;
         }
         List<Function<List<Token>, Reading>> bodyForms = List.of(
-                SetSplitter::readTwoLists, SetSplitter::readList, SetSplitter::readPairs, SetSplitter::readGroups);
+                SetSplitter::readTimesList, SetSplitter::readWeightsOnce, SetSplitter::readTwoLists, SetSplitter::readList, SetSplitter::readPairs, SetSplitter::readGroups);
         for (Function<List<Token>, Reading> form : bodyForms) {
             Reading reading = form.apply(body);
             if (reading != null) {
@@ -165,6 +165,49 @@ final class SetSplitter {
         String sample = first.stream().map(Token::text).collect(Collectors.joining("/")) + " "
                 + second.stream().map(Token::text).collect(Collectors.joining("/"));
         return new Ambiguous(QuestionType.NUMBER_ORDER, sample, Scope.SHAPE, pairs ? "N/N N/N" : "N/N/N N/N/N", options);
+    }
+
+    /** {@code 60x10, 8, 6}. 아니면 {@code null}. */
+    private static Reading readTimesList(List<Token> tokens) {
+        if (tokens.size() < 5 || tokens.get(1).type() != Type.TIMES || listEnd(tokens, 2) != tokens.size()
+                || tokens.get(3).type() != Type.COMMA || !numbers(tokens).stream().allMatch(SetSplitter::isBare)) {
+            return null;
+        }
+        Token first = tokens.getFirst();
+        List<Token> reps = numbers(tokens.subList(2, tokens.size()));
+        Token weight = first.as(Label.WEIGHT);
+        String sample = first.text() + "x" + reps.stream().map(Token::text).collect(Collectors.joining(", "));
+        String each = reps.stream().map(number -> number.text() + "회").collect(Collectors.joining(", "));
+        return new Ambiguous(QuestionType.NUMBER_ORDER, sample, Scope.SHAPE, "N×N(,N)+", Map.of(
+                new Choice("WEIGHT_THEN_REPS", "맨 앞은 중량, 나머지는 세트별 횟수 (중량 " + first.text() + ", " + each + ")"),
+                SetReader.readRoles(segment(weight, reps, Label.REPS))));
+    }
+
+    /** {@code 60→70→80kg 10회}는 중량마다 한 세트일 때가 많지만, 올려 가다가 마지막에만 센 것일 수도 있어 묻는다. 아니면 {@code null}. */
+    private static Reading readWeightsOnce(List<Token> tokens) {
+        int end = 0;
+        while (end + 2 < tokens.size() && tokens.get(end + 2).isNumber() && tokens.get(end + 1).type() == tokens.get(1).type()
+                && tokens.get(end + 2).label() != Label.REPS) {
+            end += 2;
+        }
+        Type separator = tokens.size() > 1 ? tokens.get(1).type() : null;
+        boolean listed = separator == Type.ARROW || end >= 4 && (separator == Type.DASH || separator == Type.SLASH || separator == Type.COMMA);
+        List<Token> weights = numbers(tokens.subList(0, end + 1));
+        List<Token> rest = tokens.subList(end + 1, tokens.size()).stream().filter(token -> token.type() != Type.TIMES).toList();
+        Label unit = listLabel(weights);
+        if (!listed || weights.size() < 2 || unit == null || !unit.isWeight() || !weights.getLast().label().isWeight()
+                || rest.size() != 1 || !rest.getFirst().isNumber() || rest.getFirst().label() != Label.REPS
+                && !(isBare(rest.getFirst()) && tokens.get(end + 1).type() == Type.TIMES)) {
+            return null;
+        }
+        Token reps = rest.getFirst();
+        Map<Choice, Reading> options = new LinkedHashMap<>();
+        options.put(new Choice("EACH_WEIGHT", "중량마다 한 세트씩 (" + weights.size() + "세트)"),
+                zip(weights, weights.stream().map(weight -> reps).toList()));
+        options.put(new Choice("LAST_WEIGHT", "마지막 중량만 (1세트)"), zip(List.of(weights.getLast().as(unit)), List.of(reps)));
+        String sample = weights.stream().map(Token::text).collect(Collectors.joining(
+                separator == Type.ARROW ? "→" : separator == Type.DASH ? "-" : separator == Type.SLASH ? "/" : ", ")) + " " + reps.text();
+        return new Ambiguous(QuestionType.NUMBER_ORDER, sample, Scope.SHAPE, "W~W R", options);
     }
 
     private static Reading zip(List<Token> weights, List<Token> reps) {

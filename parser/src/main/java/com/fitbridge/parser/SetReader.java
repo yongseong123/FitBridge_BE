@@ -251,6 +251,10 @@ final class SetReader {
                 carried = weight;
                 continue;
             }
+            if (segment.numbers().stream().anyMatch(number -> number.mark() != null && !number.label().isEffort())) {
+                // 60kg 실패 10회의 실패를 조용히 버리지 않는다.
+                return UNKNOWN;
+            }
             boolean guessed = weight != null && weight.unit() == null;
             if (guessed && (segment.bodyweight() || segment.numbers().getFirst().afterTimes() || effortSeen && carried == null)) {
                 // 맨몸 10 2번이나 8번, x3 2번의 숫자를 중량으로 짐작하지 않는다.

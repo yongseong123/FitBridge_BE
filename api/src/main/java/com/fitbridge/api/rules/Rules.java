@@ -105,7 +105,7 @@ public class Rules {
             case EXERCISE_ALIAS -> !ExerciseNames.normalize(scope).isEmpty() && !choice.isEmpty();
             case EXERCISE_BODY_PART -> !ExerciseNames.normalize(scope).isEmpty()
                     && Arrays.stream(BodyPart.values()).anyMatch(part -> part.name().equals(choice));
-            case SLASH_MEANING, NUMBER_ORDER -> NotationRules.isSavable(type + ":" + scope, choice);
+            case SLASH_MEANING, NUMBER_ORDER, NEW_EXERCISE -> NotationRules.isSavable(type + ":" + scope, choice);
         };
         if (!valid) {
             throw ApiException.invalid("저장할 수 없는 규칙입니다.");

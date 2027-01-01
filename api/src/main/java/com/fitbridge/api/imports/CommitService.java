@@ -79,7 +79,7 @@ class CommitService {
         RuleSet ruleSet = rules.load(userId);
         // 미리보기 뒤에 바뀐 규칙이 화면에서 보지 못한 해석을 저장하지 않도록, 표기의 해석은 보낸 답만 쓴다.
         ParsedMemo memo = interpreter.interpret(
-                request.documents(), request.referenceDate(), request.answers(), ruleSet.aliases());
+                request.documents(), request.referenceDate(), request.answers(), ruleSet.forExercises());
         Map<String, WorkoutSession> chosen = choose(request.decisions(), memo);
         String appliedRules = json.writeValueAsString(AppliedRule.of(memo, ruleSet));
         return transaction.execute(status -> {

@@ -54,7 +54,7 @@ class PreviewTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {
-                          "parserVersion": "0.3.0",
+                          "parserVersion": "0.4.0",
                           "documents": [{ "documentId": "memo-1", "lines": [
                             { "number": 1, "text": "2026-12-23 등", "kind": "DATE", "verdict": "READY", "reason": null, "questionKey": null, "leftOut": [] },
                             { "number": 2, "text": "랫풀다운 45kg 12회, 10회, 8회", "kind": "SET", "verdict": "READY", "reason": null, "questionKey": null, "leftOut": [] },

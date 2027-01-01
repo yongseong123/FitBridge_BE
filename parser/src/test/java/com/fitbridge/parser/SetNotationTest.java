@@ -49,6 +49,17 @@ class SetNotationTest {
             풀업 자중 10개씩 3세트                       ! 풀업 10 10 10
             덤벨컬 좌 10 우 10 3세트                     ! 덤벨컬 10 10 10
             벤치프레스 100kg 5회 O O X                  ! 벤치프레스 5@100 5@100 F5@100
+            벤치프레스 60kg 10회 ❌                      ! 벤치프레스 F10@60
+            벤치프레스;60kg 10회 ✅;60kg 8회 ❌            ! 벤치프레스 10@60 F8@60
+            벤치프레스 60kg x 8 (❌)                     ! 벤치프레스 F8@60
+            벤치프레스 80kg 5회 ✅✅❌                    ! 벤치프레스 5@80 5@80 F5@80
+            벤치프레스 80kg 5회 ❌ ✅ ✅                  ! 벤치프레스 F5@80 5@80 5@80
+            벤치프레스 80kg 5회 ❌✅                     ! 벤치프레스 F5@80 5@80
+            벤치프레스 80kg 5회 ○○✕                     ! 벤치프레스 5@80 5@80 F5@80
+            벤치프레스 60kg 10회 3세트 (마지막 8회)        ! 벤치프레스 10@60 10@60 8@60
+            벤치프레스 60kg 10회 3세트(막세트 50kg 8회)    ! 벤치프레스 10@60 10@60 8@50
+            벤치프레스 60kg 10회, 인클라인 50kg 10회       ! 벤치프레스 10@60 | 인클라인 10@50
+            벤치프레스 62,5kg 10회                      ! 벤치프레스 10@62.5
             플랭크 1'30" 2세트                          ! 플랭크 90s 90s
             플랭크 1분 1분                              ! 플랭크 60s 60s
             플랭크 1:30                                ! 플랭크 90s
@@ -79,6 +90,12 @@ class SetNotationTest {
             스쿼트 3x5x100          ! NUMBER_ORDER:N×N×W       ! SETS_REPS_WEIGHT  ! 스쿼트 5@100 5@100 5@100
             스쿼트 5x3x100          ! NUMBER_ORDER:N×N×W       ! REPS_SETS_WEIGHT  ! 스쿼트 5@100 5@100 5@100
             스쿼트 20x2x25          ! NUMBER_ORDER:N×N×W       ! WEIGHT_SETS_REPS  ! 스쿼트 25@20 25@20
+            벤치프레스 60×10, 8, 6  ! NUMBER_ORDER:N×N(,N)+    ! WEIGHT_THEN_REPS  ! 벤치프레스 10@60 8@60 6@60
+            벤치프레스 60→70→80kg 10회 ! NUMBER_ORDER:W~W R    ! EACH_WEIGHT       ! 벤치프레스 10@60 10@70 10@80
+            벤치프레스 60→80kg 10회 ! NUMBER_ORDER:W~W R       ! LAST_WEIGHT       ! 벤치프레스 10@80
+            벤치프레스 50, 60, 70kg 2회 ! NUMBER_ORDER:W~W R   ! EACH_WEIGHT       ! 벤치프레스 2@50 2@60 2@70
+            벤치프레스 60-70-80kg 10회 ! NUMBER_ORDER:W~W R    ! EACH_WEIGHT       ! 벤치프레스 10@60 10@70 10@80
+            벤치프레스 60/70/80kg x 10 ! NUMBER_ORDER:W~W R    ! EACH_WEIGHT       ! 벤치프레스 10@60 10@70 10@80
             벤치프레스 12/10/8      ! SLASH_MEANING:N(/N)+     ! REPS_PER_SET      ! 벤치프레스 12 10 8
             벤치프레스 60 10 10 8   ! NUMBER_ORDER:N N N( N)+  ! WEIGHT_THEN_REPS  ! 벤치프레스 10@60 10@60 8@60
             푸시업 20 20 15 12      ! NUMBER_ORDER:N N N( N)+  ! REPS_PER_SET      ! 푸시업 20 20 15 12
@@ -103,6 +120,31 @@ class SetNotationTest {
         assertThat(before.lines().getLast().verdict()).isEqualTo(Verdict.REVIEW);
         assertThat(NoSilentLossTest.describe(parse(memo, Map.of(key, choice)))).isEqualTo(expected);
         assertThat(NotationRules.isSavable(key, choice)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"벤치프레스 60kg 10회 3세트, 마지막 세트 8회", "벤치프레스 60kg 10회 3세트;마지막 세트 8회", "벤치프레스 60kg 10회 3세트;막세트 60kg 8회"})
+    @DisplayName("여러 세트 뒤에 이어 적은 마지막 세트는 들어 있는지, 더 한 것인지 묻는다")
+    void asksLastSet(String memo) {
+        ParsedMemo asked = parse(memo, Map.of());
+        Question question = asked.questions().getFirst();
+
+        assertThat(asked.sessions()).isEmpty();
+        assertThat(question.type()).isEqualTo(QuestionType.LAST_SET);
+        assertThat(NotationRules.isSavable(question.key())).isFalse();
+        assertThat(NoSilentLossTest.describe(parse(memo, Map.of(question.key(), "INCLUDED")))).isEqualTo("벤치프레스 10@60 10@60 8@60");
+        assertThat(NoSilentLossTest.describe(parse(memo, Map.of(question.key(), "ADDED")))).isEqualTo("벤치프레스 10@60 10@60 10@60 8@60");
+        assertThat(parse(memo, Map.of(question.key(), Question.EXCLUDE)).sessions()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"벤치프레스 60kg 10회 3세트, 마지막 2세트 8회", "벤치프레스 60kg 10회 3세트;마지막 2세트 8회"})
+    @DisplayName("마지막 여러 세트도 들어 있는지, 더 한 것인지 묻는다")
+    void asksLastSets(String memo) {
+        String key = parse(memo, Map.of()).questions().getFirst().key();
+
+        assertThat(NoSilentLossTest.describe(parse(memo, Map.of(key, "INCLUDED")))).isEqualTo("벤치프레스 10@60 8@60 8@60");
+        assertThat(NoSilentLossTest.describe(parse(memo, Map.of(key, "ADDED")))).isEqualTo("벤치프레스 10@60 10@60 10@60 8@60 8@60");
     }
 
     @Test
@@ -194,7 +236,7 @@ class SetNotationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"벤치프레스 60kg 8-10회", "벤치프레스 60kg 8~10회 3세트", "벤치프레스 60kg 5+"})
+    @ValueSource(strings = {"벤치프레스 60kg 8-10회", "벤치프레스 60kg 8~10회 3세트", "벤치프레스 60kg 5+", "벤치프레스 60kg 5+회", "벤치프레스 60kg 5회+"})
     @DisplayName("횟수를 범위로 적으면 실제 횟수로 고치도록 알린다")
     void reportsRange(String memo) {
         ParsedMemo result = parse(memo, Map.of());
