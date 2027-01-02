@@ -239,6 +239,10 @@ final class SetReader {
             if (!segment.usesEveryNumber()) {
                 return UNKNOWN;
             }
+            Reading repeated = single ? askRepeatedReps(segment) : null;
+            if (repeated != null) {
+                return repeated;
+            }
             WrittenWeight weight = segment.weight();
             List<Number> efforts = segment.efforts();
             if (efforts.isEmpty()) {
@@ -402,6 +406,54 @@ final class SetReader {
             String reps = loose.stream().map(number -> number.text() + "회").collect(Collectors.joining(", "));
             options.put(new Choice("REPS_PER_SET", "세트별 횟수 (" + reps + ")"), readRoles(segment.labelled(Label.REPS)));
         }
+    }
+
+    /**
+     * {@code 풀업 30}, {@code 풀업 10 3세트}의 단위 없는 숫자가 횟수인지 중량인지 묻는다. 이 형태가 아니면 {@code null}.
+     */
+    static Reading askRepsOrWeight(List<Token> tokens) {
+        List<Token> numbers = tokens.stream().filter(Token::isNumber).toList();
+        boolean counted = numbers.size() == 2 && numbers.getLast().label() == Label.SETS;
+        boolean known = numbers.size() == 1 && tokens.size() == 1
+                || counted && (tokens.size() == 2 || tokens.size() == 3 && tokens.get(1).type() == Type.TIMES);
+        if (!known || numbers.getFirst().isLabelled()) {
+            return null;
+        }
+        Token first = numbers.getFirst();
+        Number reps = new Number(Label.REPS, first.number(), first.text(), null, false);
+        Map<Choice, Reading> options = new LinkedHashMap<>();
+        options.put(new Choice("REPS", "횟수 (" + first.text() + "회)"), build(List.of(
+                new Draft(null, false, false, List.of(reps), counted ? numbers.getLast().number() : null))));
+        options.put(new Choice("WEIGHT", "중량 (횟수는 적지 않음)"), REPS_MISSING);
+        String sample = numbers.stream().map(Token::text).collect(Collectors.joining(" "));
+        return new Ambiguous(QuestionType.NUMBER_ORDER, sample, Scope.SHAPE, counted ? "B N S" : "B N", options);
+    }
+
+    /** {@code 15개 12개 3세트}는 12개만 세 번인지 둘 다 세 번인지 알 수 없어 묻는다. 이 형태가 아니면 {@code null}. */
+    private static Reading askRepeatedReps(Segment segment) {
+        List<Number> efforts = segment.efforts();
+        boolean known = efforts.size() == 2 && segment.sets() != null && segment.numbers().getLast().label() == Label.SETS
+                && efforts.stream().allMatch(effort -> effort.label() == Label.REPS && effort.mark() == null);
+        if (!known || !isWithin(segment.sets(), 1, MAX_SETS_PER_LINE)) {
+            return null;
+        }
+        Draft first = new Draft(segment.weight(), false, segment.bodyweight(), List.of(efforts.getFirst()), null);
+        Draft second = new Draft(segment.weight(), segment.weight() != null, segment.bodyweight(), List.of(efforts.getLast()), null);
+        int sets = segment.sets().intValueExact();
+        List<Draft> lastOnly = new ArrayList<>(List.of(first));
+        List<Draft> all = new ArrayList<>();
+        for (int i = 0; i < sets; i++) {
+            lastOnly.add(second);
+            all.addAll(List.of(first, second));
+        }
+        String both = efforts.getFirst().text() + ", " + efforts.getLast().text();
+        Map<Choice, Reading> options = new LinkedHashMap<>();
+        options.put(new Choice("LAST_REPS", "뒤의 횟수만 여러 세트 (" + efforts.getLast().text() + "를 " + sets + "세트)"), build(lastOnly));
+        options.put(new Choice("ALL_REPS", "둘 다 여러 세트 (" + both + "를 " + sets + "번)"), build(all));
+        if (sets == 2) {
+            options.put(new Choice("ONE_EACH", "한 세트씩 모두 2세트 (" + both + ")"), build(List.of(first, second)));
+        }
+        return new Ambiguous(QuestionType.NUMBER_ORDER, segment.sample(), Scope.SHAPE, sets == 2 ? "R R 2S" : "R R S", options);
     }
 
     private static boolean areSimilar(List<Number> numbers) {

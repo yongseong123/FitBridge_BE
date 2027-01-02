@@ -406,11 +406,15 @@ final class SetSplitter {
         return combine(groups.stream().map(SetReader::readPlain).toList());
     }
 
-    /** 중량과 횟수를 이미 적은 뒤에 다시 나온 중량, 또는 {@code 60x10 70x8}의 70 */
+    /** 중량과 횟수를 이미 적은 뒤에 다시 나온 중량, {@code 60x10 70x8}의 70, 또는 세트 수 뒤에 다시 나온 횟수 */
     private static boolean startsNextSet(List<Token> current, List<Token> tokens, int index) {
         Token token = tokens.get(index);
         if (!token.isNumber()) {
             return false;
+        }
+        if (token.label() == Label.REPS && !current.isEmpty() && current.getLast().label() == Label.SETS) {
+            // 20개 2세트 15개의 15개는 세트 수를 적은 뒤에 나왔으므로 다음 세트다.
+            return current.stream().anyMatch(earlier -> earlier.label() == Label.REPS);
         }
         boolean weight = current.stream().anyMatch(earlier -> earlier.label().isWeight());
         if (token.label().isWeight()) {

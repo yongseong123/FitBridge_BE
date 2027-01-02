@@ -25,7 +25,9 @@ final class Annotation {
 
     /** 운동의 양이 아닌 측정값 */
     private static final Pattern METRIC = Pattern.compile(
-            "(?:페이스|pace)\\s*:?\\s*\\d+\\s*(?:['′:분]\\s*\\d{1,2}\\s*(?:[\"″]|초)?)?(?:\\s*/\\s*km)?"
+            "(?:시속|평속)\\s*\\d+(?:\\.\\d+)?\\s*(?:km/h|km|킬로|키로)?(?:\\s?(?:으로|로))?(?![가-힣\\d])"
+                    + "|\\d+(?:[.,]\\d+)?\\s*km/h\\s*속도(?:로)?(?![가-힣])"
+                    + "|(?:페이스|pace)\\s*:?\\s*\\d+\\s*(?:['′:분]\\s*\\d{1,2}\\s*(?:[\"″]|초)?)?(?:\\s*/\\s*km)?"
                     + "|(?:칼로리|심박수?|맥박|평균\\s*심박수?|속도|평속|경사도?|케이던스|레벨|강도|저항|난이도|\\blevel\\b|\\blv\\.?|\\bspeed\\b|\\bincline\\b)"
                     + "\\s*[:은는]?\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:km/h|kph|kcal|bpm|rpm|%|도|단계|단))?(?![가-힣\\d])"
                     + "|\\d+(?:[.,]\\d+)?\\s*(?:kcal|칼로리|km/h|kph|bpm|rpm|watts?|와트|걸음)(?![a-z가-힣])"
@@ -40,6 +42,13 @@ final class Annotation {
                     + "|\\d+\\s*초\\s*(?:간\\s*)?(?:정지|멈춤|멈추고|퍼즈|\\bpause\\b)", FLAGS);
     private static final Pattern SEAT = Pattern.compile(
             "(?:좌석|시트|의자|안장|seat)\\s*(?:높이|번호)?\\s*:?\\s*\\d+\\s*(?:번|단|칸)?(?![가-힣\\d])", FLAGS);
+    /** {@code 런닝머신 / 걷기 25분}의 걷기. 다른 종목이 아니라 기구에서 한 방법이다 */
+    private static final Pattern TREADMILL_MANNER = Pattern.compile(
+            "(?<=머신|트레드밀)\\s*(?:/\\s*)+(?:(?:빠르게|빨리|천천히)\\s*)?(?:걷기|달리기|뛰기|조깅)\\s*/?\\s*(?=\\d)");
+    /** {@code 3칸 15회}, {@code 핀 5번 15회}. 기구마다 무게가 달라 중량으로 읽지 않는다 */
+    private static final Pattern MACHINE_STEP = Pattern.compile(
+            "(?<![\\d.])(?:\\d{1,2}\\s*(?:칸|핀|블[럭록])|(?<![가-힣])핀\\s*\\d{1,2}\\s*번?)\\s*[x×*/,]?\\s*(?=\\d)", FLAGS);
+    private static final Pattern WEIGHT_UNIT = Pattern.compile("\\d\\s*(?:kg|lb|킬로|키로|파운드)", FLAGS);
     private static final Pattern EMPTY_BAR = Pattern.compile("(?<![가-힣])(?:빈\\s*(?:봉|바)|봉)(?![가-힣])");
     private static final Pattern EVERY_SIDE = Pattern.compile("(?<![가-힣])(?:한|양|각)\\s*(?:손|팔|쪽|다리|발)(?:\\s*당|에|씩)?(?![가-힣])");
     private static final Pattern BEST_EFFORT = Pattern.compile("\\b(?:amrap|max)\\b|맥스|최대(?![가-힣])", FLAGS);
@@ -98,7 +107,7 @@ final class Annotation {
     /** 시각과 칼로리, 강도, 템포처럼 기록하지 않는 숫자를 뗀다. */
     String removeMeasurements(String text) {
         String result = text;
-        for (Pattern pattern : List.of(LEADING_CLOCK, CLOCK, METRIC, EFFORT, TEMPO, SEAT)) {
+        for (Pattern pattern : List.of(LEADING_CLOCK, CLOCK, METRIC, EFFORT, TEMPO, SEAT, TREADMILL_MANNER)) {
             result = remove(pattern, result);
         }
         return result;
@@ -152,6 +161,16 @@ final class Annotation {
     /** 빈 봉의 무게는 짐작하지 않는다. {@code 빈봉 20kg}처럼 무게를 함께 적었을 때만 그 무게를 쓴다. */
     String removeEmptyBar(String text) {
         return remove(EMPTY_BAR, text);
+    }
+
+    /** 기구의 칸 수를 뗀다. 앞 세트에 적은 중량을 잇지 않도록 중량이 없는 세트라고 적어 둔다. */
+    String removeMachineStep(String text) {
+        Matcher step = MACHINE_STEP.matcher(text);
+        if (WEIGHT_UNIT.matcher(text).find() || !step.find()) {
+            return text;
+        }
+        leaveOut(step.group().replaceAll("[x×*]\\s*$", ""));
+        return text.substring(0, step.start()) + "맨몸 " + text.substring(step.end());
     }
 
     static boolean hasEmptyBar(String text) {

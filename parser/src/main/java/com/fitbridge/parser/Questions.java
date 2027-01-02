@@ -2,6 +2,7 @@ package com.fitbridge.parser;
 
 import com.fitbridge.parser.Question.Choice;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,39 @@ final class Questions {
         } else if (answer.equals(Question.EXCLUDE)) {
             targets.forEach(Line::excludeByUser);
         }
+    }
+
+    /**
+     * 위에 적은 세트를 몇 번 반복했다는 줄이 어디까지를 가리키는지 묻고 답을 적용한다.
+     *
+     * @param targets 한 세트씩 적은 줄
+     */
+    void askRepeated(List<Line> targets, Line written, int times) {
+        String key = QuestionType.COUNT_MISMATCH + ":" + written.memoId + ":" + written.number;
+        List<Choice> choices = List.of(new Choice("REPEAT", "표시한 줄을 모두 " + times + "세트로 기록"), USE_BODY.getFirst());
+        String answer = null;
+        for (Line line : concat(targets, written)) {
+            answer = ask(line, key, QuestionType.COUNT_MISMATCH, null, choices);
+        }
+        if (answer == null) {
+            concat(targets, written).forEach(line -> line.review(QuestionType.COUNT_MISMATCH, key));
+            return;
+        }
+        if (answer.equals(Question.EXCLUDE)) {
+            targets.forEach(Line::excludeByUser);
+        } else if (answer.equals("REPEAT")) {
+            for (Line line : targets) {
+                line.sets = Collections.nCopies(times, line.sets.getFirst());
+                line.decidedBy(evidence(key));
+            }
+        }
+        written.exclude(LineKind.TOTAL, ReasonCode.TOTAL);
+    }
+
+    private static List<Line> concat(List<Line> lines, Line last) {
+        List<Line> result = new ArrayList<>(lines);
+        result.add(last);
+        return result;
     }
 
     private static String validOrNull(List<Choice> choices, String answer) {

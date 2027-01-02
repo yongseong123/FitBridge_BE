@@ -139,6 +139,10 @@ sealed interface LineContent {
     record Total(BigDecimal value, Token.Label label) implements LineContent {
     }
 
+    /** {@code 이렇게 묶어서 5세트}. 위에 적은 종목들을 몇 번 돌았는지 적은 줄이다. */
+    record Repeated(int times) implements LineContent {
+    }
+
     /**
      * 기록에서 빼는 줄.
      *

@@ -60,6 +60,9 @@ record Token(Type type, Label label, BigDecimal number, String text) {
         }
     }
 
+    /** 바로 뒤의 숫자가 중량이라는 표시. 원문에는 없고 {@link Notation}이 넣는다 */
+    static final char WEIGHT_MARK = '\uE014';
+
     /** 단위 뒤에 다른 글자가 붙으면(10회차, 2개월) 단위로 보지 않는다. */
     private static final Pattern PATTERN = Pattern.compile(
             "(?<number>\\d+(?:\\.\\d+)?)"
@@ -88,6 +91,10 @@ record Token(Type type, Label label, BigDecimal number, String text) {
             if (matcher.group("number") == null) {
                 addToPrevious = false;
                 Token token = symbol(matcher);
+                if (token.text.charAt(0) == WEIGHT_MARK) {
+                    weightNext = true;
+                    continue;
+                }
                 if (token.text.equals("@")) {
                     // 3x10 @60kg의 60은 중량이다. 60kg @10처럼 중량이 이미 있으면 횟수를 잇는 기호다.
                     weightNext = tokens.stream().noneMatch(earlier -> earlier.label.isWeight());

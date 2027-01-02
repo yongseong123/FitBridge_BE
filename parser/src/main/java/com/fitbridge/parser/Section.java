@@ -32,6 +32,8 @@ final class Section {
     final List<Line> lines = new ArrayList<>();
     final List<ExerciseGroup> groups = new ArrayList<>();
     final List<WrittenTotal> totals = new ArrayList<>();
+    /** 위에 적은 종목들을 몇 번 돌았는지 적은 줄 */
+    final List<Line> repeats = new ArrayList<>();
     /** 날짜를 정하는 데 쓴 질문 */
     final List<String> dateKeys = new ArrayList<>();
 
@@ -84,6 +86,22 @@ final class Section {
             List<Line> targets = new ArrayList<>(group.linesWithSets());
             targets.add(written.line);
             questions.askMismatch(targets, written.line);
+        }
+    }
+
+    /** {@code 이렇게 묶어서 5세트} 위의 종목들을 한 번만 한 것으로 확정하지 않고, 몇 번 기록할지 묻는다. */
+    void checkRepeats(Questions questions) {
+        int from = 0;
+        for (Line written : repeats) {
+            List<Line> above = lines.subList(from, lines.indexOf(written));
+            from = lines.indexOf(written) + 1;
+            List<Line> targets = new ArrayList<>(above.stream().filter(line -> !line.sets.isEmpty()).toList());
+            boolean onceEach = targets.stream().allMatch(line -> line.sets.size() == 1);
+            boolean settled = above.stream().noneMatch(line -> line.verdict() == Verdict.REVIEW || line.verdict() == Verdict.UNPARSED);
+            int times = ((LineContent.Repeated) written.content).times();
+            if (!targets.isEmpty() && onceEach && settled && times > 0 && times <= SetReader.MAX_SETS_PER_LINE) {
+                questions.askRepeated(targets, written, times);
+            }
         }
     }
 

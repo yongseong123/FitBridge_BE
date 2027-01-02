@@ -5,6 +5,7 @@ import com.fitbridge.parser.LineContent.Entry;
 import com.fitbridge.parser.LineContent.Entry.Link;
 import com.fitbridge.parser.LineContent.Excluded;
 import com.fitbridge.parser.LineContent.Several;
+import com.fitbridge.parser.LineContent.Repeated;
 import com.fitbridge.parser.LineContent.SideTitle;
 import com.fitbridge.parser.LineContent.Text;
 import com.fitbridge.parser.LineContent.Text.Role;
@@ -63,6 +64,11 @@ final class ExerciseSplitter {
                 case Total total -> {
                     line.exclude(LineKind.TOTAL, ReasonCode.TOTAL);
                     section.totals.add(new Section.WrittenTotal(line, total, current, section.groups.size()));
+                }
+                case Repeated repeated -> {
+                    line.reject(LineKind.TOTAL, ReasonCode.UNKNOWN_NOTATION);
+                    section.repeats.add(line);
+                    end();
                 }
                 case Excluded excluded -> line.exclude(excluded.kind(), excluded.reason());
                 case Unreadable unreadable -> line.reject(unreadable.kind(), unreadable.reason());

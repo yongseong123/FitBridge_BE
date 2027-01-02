@@ -51,6 +51,10 @@ final class MemoReader {
         }
         findSameDay(sections, questions);
         sections.forEach(section -> section.applyDate(questions));
+        if (lines.stream().mapToInt(line -> line.sets.size()).sum() > WorkoutMemoParser.MAX_SETS) {
+            // 위의 세트를 반복했다는 답에 따라 늘어난 뒤에도 상한을 지킨다.
+            throw new TooManySetsException();
+        }
         return new ParsedMemo(
                 sessions(sections, rules), toMemoLines(lines), questions.inLineOrder(lines));
     }
@@ -65,6 +69,7 @@ final class MemoReader {
             }
             settleSharedLines();
             section.checkTotals(questions);
+            section.checkRepeats(questions);
             settleSharedLines();
         }
         return sections;

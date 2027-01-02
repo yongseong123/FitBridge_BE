@@ -35,7 +35,11 @@ public final class NotationRules {
             Map.entry("NUMBER_ORDER:N×N(,N)+", Set.of("WEIGHT_THEN_REPS")),
             Map.entry("NUMBER_ORDER:W~W R", Set.of("EACH_WEIGHT", "LAST_WEIGHT")),
             Map.entry("NUMBER_ORDER:N+N", Set.of("REPS_PER_SET", "ONE_SET", "FIRST_ONLY")),
-            Map.entry("NUMBER_ORDER:N+N(+N)+", Set.of("REPS_PER_SET", "ONE_SET")));
+            Map.entry("NUMBER_ORDER:N+N(+N)+", Set.of("REPS_PER_SET", "ONE_SET")),
+            Map.entry("NUMBER_ORDER:B N", Set.of("REPS", "WEIGHT")),
+            Map.entry("NUMBER_ORDER:B N S", Set.of("REPS", "WEIGHT")),
+            Map.entry("NUMBER_ORDER:R R S", Set.of("LAST_REPS", "ALL_REPS")),
+            Map.entry("NUMBER_ORDER:R R 2S", Set.of("LAST_REPS", "ALL_REPS", "ONE_EACH")));
 
     /** 처음 보는 이름마다 묻는 질문. 뒤에 {@link ExerciseNames#normalize}한 이름이 붙는다 */
     private static final String NEW_EXERCISE = QuestionType.NEW_EXERCISE + ":";

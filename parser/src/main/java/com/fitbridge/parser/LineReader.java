@@ -5,6 +5,7 @@ import com.fitbridge.parser.LineContent.DateHeading.Form;
 import com.fitbridge.parser.LineContent.Entry;
 import com.fitbridge.parser.LineContent.Entry.Link;
 import com.fitbridge.parser.LineContent.Excluded;
+import com.fitbridge.parser.LineContent.Repeated;
 import com.fitbridge.parser.LineContent.Several;
 import com.fitbridge.parser.LineContent.SideTitle;
 import com.fitbridge.parser.LineContent.Text;
@@ -92,7 +93,7 @@ final class LineReader {
     static final Pattern KNOWN_EXERCISE = Pattern.compile(
             "프레스|스쿼트|데드|로우|풀\\s*다운|풀\\s*업|턱걸이|친업|딥스|컬|레이즈|플라이|익스텐션|런지|푸[시쉬]\\s*업|팔굽혀펴기"
                     + "|크런치|플랭크|싯업|윗몸|벤치|킥백|슈러그|쓰러스트|버피|런닝|러닝|사이클|풀오버|케이블|머신|레그"
-                    + "|스쾃|스캇|푸[시쉬]\\s*다운|브[릿리]지|덕션|스윙|로잉|조깅|걷기|달리기|줄넘기|스텝|계단|수영|자전거|트레드밀|버드독|데드버그"
+                    + "|스쾃|스캇|스퀏|푸[시쉬]\\s*다운|브[릿리]지|덕션|스윙|로잉|조깅|걷기|달리기|줄넘기|스텝|계단|수영|자전거|트레드밀|버드독|데드버그"
                     + "|\\bbench|\\bsquat|dead\\s*lift|\\bpress\\b|\\brow\\b|pull\\s*-?\\s*up|pull\\s*down|push\\s*-?\\s*up|\\bcurl|\\braise|\\bfly\\b|extension|\\blunge|\\bplank", FLAGS);
     private static final Pattern SENTENCE = Pattern.compile(
             "^(?:오늘|어제|컨디션|느낌|참고|메모)|(?:다|요|네|듯|까|죠|뻐근|별로|ㅠ|ㅜ|ㅋ|ㅎ|[.!?~])$|^\\(.*\\)$");
@@ -118,6 +119,11 @@ final class LineReader {
     /** 여러 종목을 한 줄에 적을 때 종목 사이에 쓰는 기호 */
     private static final Pattern EXERCISE_SEPARATOR = Pattern.compile("\\s*(?:<?-+>|↔|[,/+&;→])\\s*(?=[^\\s\\d.,/+&;→()@×*-])");
     private static final Pattern ROUNDS = Pattern.compile("\\s*[,x×*(]?\\s*(\\d{1,2})\\s*(?:라운드|바퀴|rounds?)\\s*\\)?\\s*$", FLAGS);
+    /** {@code (버피 15회 + 크런치 20회) x 3세트} */
+    private static final Pattern GROUPED_ROUNDS = Pattern.compile("^\\((.+)\\)\\s*[x×*]?\\s*(\\d{1,2})\\s*(?:세트|셋트|셋|sets?)$", FLAGS);
+    /** 중량을 적지 않는 것이 보통이라 숫자가 횟수일 때가 많은 종목 */
+    private static final Pattern BODYWEIGHT_EXERCISE = Pattern.compile("맨몸|풀\\s*업|턱걸이|친업|딥스?$|푸[시쉬]\\s*업|팔굽|버피|싯업|윗몸|크런치|레그\\s*레이즈|pull\\s*-?\\s*up|push\\s*-?\\s*up|chin\\s*-?\\s*up|sit\\s*-?\\s*up|\\bdips?\\b|burpee", FLAGS);
+    private static final Pattern LOADED = Pattern.compile("케이블|머신|덤벨|바벨|중량|웨이티드|어시스트|weighted|cable|machine", FLAGS);
     private static final Pattern COUNTED_SETS = Pattern.compile("\\d\\s*(?:세트|셋트|셋|sets?)(?![가-힣a-z])", FLAGS);
     private static final Pattern SIDES = Pattern.compile(
             "(?<![가-힣a-z])(?:왼쪽|왼손|왼팔|왼|좌측|좌|left|l)\\s*:?\\s*(\\d{1,4})\\s*(?:회|개|번)?\\s*[,/·]?\\s*"
@@ -131,6 +137,9 @@ final class LineReader {
     private static final Pattern REPEATED = Pattern.compile("^\\(?(?:" + SAME + ")\\)?[\\s.!~]*$", FLAGS);
     /** {@code 2세트 동일}, {@code 3세트 〃 8회} */
     private static final Pattern NUMBERED_REPEAT = Pattern.compile("^(\\d{1,2})\\s*(?:세트|셋트|셋|set)\\s*[:.)-]?\\s*\\(?(?:" + SAME + ")\\)?[\\s.!~]*$", FLAGS);
+    /** {@code 이렇게 묶어서 5세트}, {@code 위 3세트 반복} */
+    private static final Pattern REPEATED_ABOVE = Pattern.compile("^(?:이렇게|이걸|이것을|위(?:에|의)?(?:\\s*(?:운동|동작|것)(?:들?을)?)?|여기까지)\\s*(?:(?:묶어서|묵어서|합쳐서|모두|전부|다|총)\\s*)*"
+            + "(\\d{1,2})\\s*(?:세트|셋트|셋|sets?|라운드|바퀴|rounds?)\\s*(?:반복|씩|함|했음|했다)?[\\s.!~]*$", FLAGS);
     private static final Pattern NUMBERED_SAME = Pattern.compile("^(\\d{1,2}\\s*(?:세트|셋트|셋|set)\\s*[:.)-]?\\s*)(?:" + SAME + ")\\s*[:,]?\\s*(?=\\d)", FLAGS);
     private static final Pattern CONTINUED = Pattern.compile("^(?:" + SAME + "|또\\s*한\\s*번|또|다시|추가로|이어서|계속|연속(?:으로)?|연달아"
             + "|(?:첫|둘|셋|넷|다섯|여섯)째(?:\\s*세트)?|(?:첫|두|세|네|다섯|여섯)\\s*번째(?:\\s*(?:세트|셋))?|(?:한\\s*번|한\\s*세트)\\s*더)"
@@ -163,7 +172,7 @@ final class LineReader {
     private static final Pattern CARDIO_DISTANCE = Pattern.compile("러닝|런닝|달리기|조깅|걷기|산책|워킹(?!\\s*런지)|사이클|싸이클|자전거|로잉|수영|마라톤|트레드밀|running|treadmill|cycling|rowing|\\brun\\b|\\bwalk\\b|\\bbike\\b", FLAGS);
     /** 음수로 적은 중량은 도와준 무게일 때가 많다 */
     private static final Pattern NEGATIVE = Pattern.compile("(?:^|\\s)-\\d+(?:\\.\\d+)?\\s*(?:kg|lb)", FLAGS);
-    private static final Pattern TRAILING_NOISE = Pattern.compile("[\\s.!~ㅋㅎㅠㅜ]{1,500}$");
+    private static final Pattern TRAILING_NOISE = Pattern.compile("[\\s.,!~ㅋㅎㅠㅜ]{1,500}$");
     private static final Pattern NAME_EDGE = Pattern.compile("^[\\s,:;=/·+\\-\\[(]+|[\\s,:;=/·+\\-\\[(!]+$");
     /** 세트를 셀 때마다 그은 표시나 {@code 20초/10초}처럼 운동과 휴식을 이은 시간. 몇 세트인지 확정할 수 없다 */
     private static final Pattern TALLY = Pattern.compile("(?:\\d\\s*초\\s*/\\s*\\d+\\s*초.*|/{2,}|\\|{2,}|[○●]{2,}|[✓✔✅☑]{2,}|正+)\\s*$");
@@ -287,6 +296,10 @@ final class LineReader {
         if (numbered.matches()) {
             return new Entry(null, false, SetReader.UNKNOWN, false, false, Set.of(), Integer.valueOf(numbered.group(1)),
                     SetReader.UNKNOWN, List.of(), Link.REPEAT);
+        }
+        Matcher above = REPEATED_ABOVE.matcher(Numerals.toDigits(original));
+        if (above.matches()) {
+            return new Repeated(Integer.parseInt(above.group(1)));
         }
         Matcher same = NUMBERED_SAME.matcher(original);
         if (same.find()) {
@@ -460,8 +473,10 @@ final class LineReader {
      */
     private static LineContent readSeveral(String line, Annotation notes) {
         Matcher rounds = ROUNDS.matcher(line);
-        boolean repeated = rounds.find();
-        String[] parts = EXERCISE_SEPARATOR.split(repeated ? line.substring(0, rounds.start()) : line);
+        Matcher grouped = GROUPED_ROUNDS.matcher(line);
+        boolean inBrackets = grouped.matches();
+        boolean repeated = inBrackets || rounds.find();
+        String[] parts = EXERCISE_SEPARATOR.split(inBrackets ? grouped.group(1) : repeated ? line.substring(0, rounds.start()) : line);
         if (parts.length < 2) {
             return null;
         }
@@ -476,7 +491,7 @@ final class LineReader {
                     || !isExercise(entry.name()) || !(entry.reading() instanceof Reading.Sets sets)) {
                 return null;
             }
-            int times = repeated ? Integer.parseInt(rounds.group(1)) : 1;
+            int times = repeated ? Integer.parseInt(inBrackets ? grouped.group(2) : rounds.group(1)) : 1;
             List<Reading.SetValue> values = new ArrayList<>();
             for (int i = 0; i < times; i++) {
                 values.addAll(sets.values());
@@ -573,7 +588,7 @@ final class LineReader {
         Matcher ordinal = SET_ORDINAL.matcher(text);
         String setOrdinal = ordinal.find() ? ordinal.group() : "";
         text = ordinal.reset().replaceFirst("");
-        text = TRAILING_NOISE.matcher(text).replaceFirst("");
+        text = notes.removeMachineStep(TRAILING_NOISE.matcher(text).replaceFirst(""));
         boolean emptyBar = Annotation.hasEmptyBar(text);
         boolean addedToBar = emptyBar && text.indexOf('+') >= 0;
         if (emptyBar) {
@@ -737,6 +752,12 @@ final class LineReader {
             options.put(new Choice("MINUTES_SECONDS", "분:초"), minutes);
             options.put(new Choice("HOURS_MINUTES", "시간:분"), readInstead(values, time, time.group(1) + "시간 " + (seconds.isEmpty() ? "" : time.group(2) + "분")));
             return new Reading.Ambiguous(QuestionType.TIME_FORMAT, time.group(), Scope.EXERCISE, "N:N", options);
+        }
+        if (BODYWEIGHT_EXERCISE.matcher(name).find() && !LOADED.matcher(name).find()) {
+            Reading reading = SetReader.askRepsOrWeight(tokens);
+            if (reading != null) {
+                return reading;
+            }
         }
         return SetReader.read(tokens);
     }

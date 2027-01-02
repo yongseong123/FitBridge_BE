@@ -10,6 +10,8 @@ final class Notation {
     /** {@code 60kg로 10회}, {@code 60kg에서} */
     private static final Pattern PARTICLE_AFTER_UNIT = Pattern.compile(
             "(\\d\\s*(?:kg|lbs?|킬로그램|킬로|키로|파운드))\\s?(?:으로|로|에서|에|짜리)(?![가-힣])", FLAGS);
+    /** {@code 30lbs 놓고 12개}, {@code 10kg 메달고} */
+    private static final Pattern VERB_AFTER_UNIT = Pattern.compile("(\\d\\s*(?:kg|lbs?|킬로그램|킬로|키로|파운드))\\s?(?:으로|로|를|을)?\\s*(?:놓고|들고|걸고|달고|[메매]달고|메고|끼고|끼우고)(?![가-힣])", FLAGS);
     /** {@code 60에 10개} */
     private static final Pattern PARTICLE_AFTER_NUMBER = Pattern.compile("(\\d)(?:으로|로|에서|에)\\s*(?=\\d+\\s*(?:회|개|번))");
     private static final Pattern SETS_OF = Pattern.compile("(\\d\\s*sets?)\\s+of\\s+(\\d+)(?!\\d)(?:\\s*reps?)?", FLAGS);
@@ -38,6 +40,23 @@ final class Notation {
     private static final Pattern LOOSE_SEPARATOR = Pattern.compile("(?<=[\\d가-힣a-z)])\\s*[;·&|]\\s*(?=[\\d(])", FLAGS);
     /** {@code 60kg*12개*x3}처럼 겹쳐 적은 곱셈 기호. {@code 10**3}은 강조 기호가 깨진 것일 수 있어 그대로 둔다 */
     private static final Pattern REPEATED_TIMES = Pattern.compile("(?:\\*\\s*[x×]|[x×]\\s*[x×*])(?=\\s*\\d)", FLAGS);
+    private static final String WEIGHT_UNIT = "(?:kg|lbs?|킬로|키로)";
+    private static final String SET_UNIT = "\\s*(?:세트|셋트|셋|sets?)";
+    /** {@code 5 by 5} */
+    private static final Pattern BY = Pattern.compile("(\\d)\\s+by\\s+(?=\\d)", FLAGS);
+    /** {@code 60kg 12=3set}. 중량과 횟수를 하나씩만 적었으면 등호 뒤는 합계가 아니라 세트 수다 */
+    private static final Pattern EQUALS_SETS = Pattern.compile(
+            "(\\d\\s*" + WEIGHT_UNIT + "\\s*[x×*]?\\s*\\d+\\s*(?:회|개|번|reps?)?)\\s*=\\s*(?=\\d+" + SET_UNIT + "\\s*$)", FLAGS);
+    /** {@code 60kg=12 3set} */
+    private static final Pattern WEIGHT_EQUALS = Pattern.compile(
+            "(\\d\\s*" + WEIGHT_UNIT + ")\\s*=\\s*(?=\\d+\\s*(?:회|개|번|reps?)?\\s*[x×*]?\\s*\\d+" + SET_UNIT + "\\s*$)", FLAGS);
+    /** {@code 60kg 12-3set}. {@code 3-5세트}처럼 뒤가 크면 세트 수의 범위일 수 있다 */
+    private static final Pattern REPS_DASH_SETS = Pattern.compile(
+            "(\\d\\s*" + WEIGHT_UNIT + "[\\s:x×*-]*)(\\d{1,3})\\s*-\\s*(\\d{1,2})(?=" + SET_UNIT + "\\s*$)", FLAGS);
+    /** {@code 60kg 5회 3세트 총 15개} */
+    private static final Pattern TOTAL_TAIL = Pattern.compile("(\\d" + SET_UNIT + ")\\s*,?\\s*총\\s*(?=\\d+\\s*(?:회|개|번|reps?)\\s*$)", FLAGS);
+    /** {@code 60-15*3}의 60은 중량이다. 15와 3의 순서는 묻는다 */
+    private static final Pattern WEIGHT_DASH = Pattern.compile("(?<![\\d.-])(\\d{1,3}(?:\\.\\d+)?)-(?=\\d{1,3}\\s*[x×*]\\s*\\d)", FLAGS);
     private static final Pattern UNDERSCORE = Pattern.compile("_(?=\\d)");
 
     private Notation() {
@@ -56,6 +75,14 @@ final class Notation {
         result = POUND_MARK.matcher(result).replaceAll("$1lb");
         result = SHORT_FAIL.matcher(result).replaceAll("$1회 실패");
         result = QUOTED_TIME.matcher(result).replaceAll("$1분 $2초");
+        result = VERB_AFTER_UNIT.matcher(result).replaceAll("$1 ");
+        result = BY.matcher(result).replaceAll("$1x");
+        result = EQUALS_SETS.matcher(result).replaceAll("$1 ");
+        result = WEIGHT_EQUALS.matcher(result).replaceAll("$1 ");
+        result = REPS_DASH_SETS.matcher(result).replaceAll(match ->
+                Integer.parseInt(match.group(2)) > Integer.parseInt(match.group(3)) ? "$1$2회 $3" : "$0");
+        result = TOTAL_TAIL.matcher(result).replaceAll("$1 = ");
+        result = WEIGHT_DASH.matcher(result).replaceAll(Token.WEIGHT_MARK + "$1 ");
         result = PARTICLE_AFTER_UNIT.matcher(result).replaceAll("$1 ");
         result = PARTICLE_AFTER_NUMBER.matcher(result).replaceAll("$1 ");
         result = SETS_OF.matcher(result).replaceAll("$1 $2회");
