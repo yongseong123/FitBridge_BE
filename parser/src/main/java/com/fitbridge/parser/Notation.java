@@ -75,14 +75,25 @@ final class Notation {
         result = POUND_MARK.matcher(result).replaceAll("$1lb");
         result = SHORT_FAIL.matcher(result).replaceAll("$1회 실패");
         result = QUOTED_TIME.matcher(result).replaceAll("$1분 $2초");
-        result = VERB_AFTER_UNIT.matcher(result).replaceAll("$1 ");
+        // 긴 줄에서는 규칙 하나를 찾아보는 데도 시간이 걸린다. 꼭 있어야 하는 글자가 없으면 찾지 않는다.
+        if (result.indexOf('고') >= 0) {
+            result = VERB_AFTER_UNIT.matcher(result).replaceAll("$1 ");
+        }
         result = BY.matcher(result).replaceAll("$1x");
-        result = EQUALS_SETS.matcher(result).replaceAll("$1 ");
-        result = WEIGHT_EQUALS.matcher(result).replaceAll("$1 ");
-        result = REPS_DASH_SETS.matcher(result).replaceAll(match ->
-                Integer.parseInt(match.group(2)) > Integer.parseInt(match.group(3)) ? "$1$2회 $3" : "$0");
-        result = TOTAL_TAIL.matcher(result).replaceAll("$1 = ");
-        result = WEIGHT_DASH.matcher(result).replaceAll(Token.WEIGHT_MARK + "$1 ");
+        if (result.indexOf('=') >= 0) {
+            result = EQUALS_SETS.matcher(result).replaceAll("$1 ");
+            result = WEIGHT_EQUALS.matcher(result).replaceAll("$1 ");
+        }
+        if (result.indexOf('-') >= 0) {
+            result = REPS_DASH_SETS.matcher(result).replaceAll(match ->
+                    Integer.parseInt(match.group(2)) > Integer.parseInt(match.group(3)) ? "$1$2회 $3" : "$0");
+        }
+        if (result.indexOf('총') >= 0) {
+            result = TOTAL_TAIL.matcher(result).replaceAll("$1 = ");
+        }
+        if (result.indexOf('-') >= 0) {
+            result = WEIGHT_DASH.matcher(result).replaceAll(Token.WEIGHT_MARK + "$1 ");
+        }
         result = PARTICLE_AFTER_UNIT.matcher(result).replaceAll("$1 ");
         result = PARTICLE_AFTER_NUMBER.matcher(result).replaceAll("$1 ");
         result = SETS_OF.matcher(result).replaceAll("$1 $2회");

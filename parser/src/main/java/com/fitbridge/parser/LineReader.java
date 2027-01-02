@@ -297,9 +297,12 @@ final class LineReader {
             return new Entry(null, false, SetReader.UNKNOWN, false, false, Set.of(), Integer.valueOf(numbered.group(1)),
                     SetReader.UNKNOWN, List.of(), Link.REPEAT);
         }
-        Matcher above = REPEATED_ABOVE.matcher(Numerals.toDigits(original));
-        if (above.matches()) {
-            return new Repeated(Integer.parseInt(above.group(1)));
+        // 이 말들은 모두 이, 위, 여로 시작한다.
+        if (!original.isEmpty() && "이위여".indexOf(original.charAt(0)) >= 0) {
+            Matcher above = REPEATED_ABOVE.matcher(Numerals.toDigits(original));
+            if (above.matches()) {
+                return new Repeated(Integer.parseInt(above.group(1)));
+            }
         }
         Matcher same = NUMBERED_SAME.matcher(original);
         if (same.find()) {
@@ -676,7 +679,7 @@ final class LineReader {
 
     /** {@code 60kg 10회 벤치프레스}처럼 값 뒤에 종목을 적었으면 이름을 앞으로 옮긴다. 아는 이름과 꼭 같을 때만 옮긴다. */
     private static String nameFirst(String text) {
-        if (text.isEmpty() || !Character.isDigit(text.charAt(0))) {
+        if (text.isEmpty() || !Character.isDigit(text.charAt(0)) || !Annotation.hasLetter(text)) {
             return text;
         }
         Matcher known = KNOWN_EXERCISE.matcher(text);

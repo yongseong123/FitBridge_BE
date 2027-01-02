@@ -24,6 +24,9 @@ final class Numerals {
     }
 
     static String toDigits(String text) {
+        if (text.chars().noneMatch(c -> c >= '가' && c <= '힣')) {
+            return text;
+        }
         String result = NATIVE.matcher(text).replaceAll(match -> match.group(1) == null && match.group(2) == null
                 ? Matcher.quoteReplacement(match.group())
                 : TENS.getOrDefault(String.valueOf(match.group(1)), 0) + ONES.getOrDefault(String.valueOf(match.group(2)), 0) + match.group(3));

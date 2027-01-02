@@ -3,6 +3,8 @@ package com.fitbridge.parser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -150,10 +152,12 @@ class UnusualInputTest {
         assertThat(elapsed).isLessThan(Duration.ofMillis(500));
     }
 
+    /** 해석에 쓴 CPU 시간. CI에서는 DB 테스트가 함께 돌아, 지나간 시간으로 재면 기다린 시간까지 들어간다. */
     private Duration elapsed(String memo) {
-        long start = System.nanoTime();
+        ThreadMXBean thread = ManagementFactory.getThreadMXBean();
+        long start = thread.getCurrentThreadCpuTime();
         parse(memo, Map.of());
-        return Duration.ofNanos(System.nanoTime() - start);
+        return Duration.ofNanos(thread.getCurrentThreadCpuTime() - start);
     }
 
     private ParsedMemo parse(String memo, Map<String, String> answers) {

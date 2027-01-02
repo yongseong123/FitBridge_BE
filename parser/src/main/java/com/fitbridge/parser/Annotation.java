@@ -106,11 +106,14 @@ final class Annotation {
 
     /** 시각과 칼로리, 강도, 템포처럼 기록하지 않는 숫자를 뗀다. */
     String removeMeasurements(String text) {
-        String result = text;
-        for (Pattern pattern : List.of(LEADING_CLOCK, CLOCK, METRIC, EFFORT, TEMPO, SEAT, TREADMILL_MANNER)) {
+        String result = remove(CLOCK, remove(LEADING_CLOCK, text));
+        if (!hasLetter(result)) {
+            return result;
+        }
+        for (Pattern pattern : List.of(METRIC, EFFORT, TEMPO, SEAT)) {
             result = remove(pattern, result);
         }
-        return result;
+        return result.indexOf('/') < 0 ? result : remove(TREADMILL_MANNER, result);
     }
 
     /** 세트를 적은 부분에서 값이 아닌 말을 뗀다. 기록의 뜻을 바꿀 수 있는 말은 남겨서 읽지 못한 줄이 되게 한다. */
@@ -121,7 +124,7 @@ final class Annotation {
         StringBuilder result = new StringBuilder();
         while (brackets.find()) {
             String note = brackets.group(1) != null ? brackets.group(1) : brackets.group(2);
-            boolean removable = note.codePoints().anyMatch(Character::isLetter) && !MATTERS.matcher(note).find();
+            boolean removable = hasLetter(note) && !MATTERS.matcher(note).find();
             if (removable) {
                 leaveOut(brackets.group());
             }
@@ -150,7 +153,7 @@ final class Annotation {
         String tail = text.substring(end);
         String words = tail.replaceAll("^[\\s,·:;./~|\\-]+", "").strip();
         boolean separated = tail.matches("(?s)\\s*[,·:;.~\\-].*");
-        boolean hasLetter = words.codePoints().anyMatch(Character::isLetter);
+        boolean hasLetter = hasLetter(words);
         if (end == 0 || !hasLetter || MATTERS.matcher(words).find() || !separated && !FEELING.matcher(words).find()) {
             return text;
         }
@@ -165,12 +168,19 @@ final class Annotation {
 
     /** 기구의 칸 수를 뗀다. 앞 세트에 적은 중량을 잇지 않도록 중량이 없는 세트라고 적어 둔다. */
     String removeMachineStep(String text) {
+        if (text.indexOf('칸') < 0 && text.indexOf('핀') < 0 && text.indexOf('블') < 0) {
+            return text;
+        }
         Matcher step = MACHINE_STEP.matcher(text);
         if (WEIGHT_UNIT.matcher(text).find() || !step.find()) {
             return text;
         }
         leaveOut(step.group().replaceAll("[x×*]\\s*$", ""));
         return text.substring(0, step.start()) + "맨몸 " + text.substring(step.end());
+    }
+
+    static boolean hasLetter(String text) {
+        return text.codePoints().anyMatch(Character::isLetter);
     }
 
     static boolean hasEmptyBar(String text) {
