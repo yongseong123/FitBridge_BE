@@ -56,6 +56,13 @@ class SecurityTest extends ApiTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/actuator/prometheus", "/actuator/metrics", "/actuator/env"})
+    @DisplayName("서버의 지표와 설정은 로그인해도 볼 수 없다")
+    void metricsAreClosed(String path) throws Exception {
+        call(newUser(), get(path)).andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config", "/swagger-ui.html", "/swagger-ui/index.html"})
     @DisplayName("API 문서는 따로 켜지 않으면 로그인해도 볼 수 없다")
     void apiDocsAreClosed(String path) throws Exception {

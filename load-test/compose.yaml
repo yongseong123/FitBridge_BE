@@ -1,6 +1,8 @@
 # 배포할 서버와 같은 자원 제한(CPU 1개, 메모리 0.5GB)으로 API와 MySQL을 실행한다.
-#   실행: docker compose -f load-test/compose.yaml run --build --rm k6
-#   정리: docker compose -f load-test/compose.yaml down -v
+#   30명이 쓸 때:  docker compose -f load-test/compose.yaml run --build --rm k6
+#   한계 찾기:     docker compose -f load-test/compose.yaml run --rm -e MODE=rate -e STEPS=20,40,80 k6
+#   지표 보기:     http://localhost:3000 (시험하는 동안)
+#   정리:          docker compose -f load-test/compose.yaml --profile k6 down -v
 name: fitbridge-load-test
 
 services:
@@ -28,7 +30,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/fitbridge
       SPRING_DATASOURCE_USERNAME: fitbridge
       SPRING_DATASOURCE_PASSWORD: fitbridge
-      JWT_SECRET: load-test-only-secret-load-test-only-secret
+      JWT_SECRET: &jwt-secret load-test-only-secret-load-test-only-secret
+      # k6는 한 곳에서 모든 사용자의 요청을 보낸다.
+      RATE_LIMIT_PER_MINUTE: 1000000
+      # 지표 주소는 시험할 때만 연다.
+      SPRING_APPLICATION_JSON: >-
+        {"management.endpoints.web.exposure.include": "health,prometheus",
+         "management.metrics.distribution.percentiles-histogram.http.server.requests": true}
     cpus: 1
     mem_limit: 512m
     memswap_limit: 512m
@@ -36,13 +44,64 @@ services:
       mysql:
         condition: service_healthy
 
+  # API가 테이블을 만든 뒤 시험용 사용자 30명을 넣는다.
+  users:
+    image: mysql:8.4
+    profiles: [k6]
+    environment:
+      MYSQL_PWD: fitbridge
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until mysql -hmysql -ufitbridge fitbridge 2>/dev/null <<SQL
+        insert into users (id, google_subject, display_name)
+        with recursive n as (select 1 id union all select id + 1 from n where id < 30)
+        select id, concat('load-test-', id), '시험' from n on duplicate key update display_name = '시험';
+        SQL
+        do sleep 1; done
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ['127.0.0.1:3000:3000']
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/api.json
+    volumes:
+      - ./grafana/datasource.yaml:/etc/grafana/provisioning/datasources/datasource.yaml:ro
+      - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./grafana/api.json:/dashboards/api.json:ro
+
   k6:
-    image: grafana/k6:latest
+    image: grafana/k6:2.4.0
     profiles: [k6]
     environment:
       BASE_URL: http://api:8080
+      JWT_SECRET: *jwt-secret
+      MODE: ${MODE:-users}
+      STEPS: ${STEPS:-30}
     volumes:
       - .:/scripts:ro
-    command: run /scripts/health.js
-    depends_on:
-      - api
+    command: run /scripts/flow.js
+    depends_on: [api, users, prometheus, grafana]
+
+configs:
+  prometheus:
+    content: |
+      scrape_configs:
+        - job_name: api
+          scrape_interval: 2s
+          metrics_path: /actuator/prometheus
+          static_configs:
+            - targets: ['api:8080']
