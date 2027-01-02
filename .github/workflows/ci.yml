@@ -24,3 +24,14 @@ jobs:
 
       # build 작업에 test가 포함된다.
       - run: ./gradlew build
+
+      # 실행 결과 화면에 모듈별 줄 커버리지를 보여준다.
+      - name: 테스트 커버리지
+        run: |
+          echo '| 모듈 | 줄 | 분기 |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          for module in parser api; do
+            awk -F, -v module="$module" 'NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
+              END { printf "| %s | %.1f%% | %.1f%% |\n", module, 100 * lc / (lc + lm), 100 * bc / (bc + bm) }' \
+              "$module/build/reports/jacoco/test/jacocoTestReport.csv" >> "$GITHUB_STEP_SUMMARY"
+          done

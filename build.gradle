@@ -4,6 +4,7 @@ plugins {
 
 subprojects {
     apply plugin: 'java'
+    apply plugin: 'jacoco'
 
     group = 'com.fitbridge'
     version = '0.0.1-SNAPSHOT'
@@ -24,5 +25,11 @@ subprojects {
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        // 테스트가 지나간 코드의 비율. build/reports/jacoco/test/html/index.html에서 본다.
+        finalizedBy tasks.named('jacocoTestReport')
+    }
+
+    tasks.named('jacocoTestReport') {
+        reports.csv.required = true
     }
 }
