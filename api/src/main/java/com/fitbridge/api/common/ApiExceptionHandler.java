@@ -4,11 +4,14 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,6 +27,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Object> handle(ApiException ex) {
         return ResponseEntity.status(ex.status()).body(problem(ex.status(), ex.code(), ex.getMessage()));
+    }
+
+    /** DB가 꺼졌거나 다시 켜지는 동안이다. 켜지면 저절로 이어지므로 서버 오류와 구분해 알린다. */
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class,
+            RecoverableDataAccessException.class})
+    ResponseEntity<Object> handleUnavailable(Exception ex) {
+        log.warn("DB에 연결하지 못했습니다: {}", ex.getClass().getSimpleName());
+        HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(status).header(HttpHeaders.RETRY_AFTER, "5")
+                .body(problem(status, "TEMPORARILY_UNAVAILABLE", "잠시 연결이 원활하지 않습니다. 조금 뒤 다시 시도해 주세요."));
     }
 
     @ExceptionHandler

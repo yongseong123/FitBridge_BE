@@ -33,7 +33,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * <p>로그인 확인도 DB를 쓰므로 그보다 먼저 거른다.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
