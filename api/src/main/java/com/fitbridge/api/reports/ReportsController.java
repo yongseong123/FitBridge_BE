@@ -10,7 +10,6 @@ import com.fitbridge.api.common.CurrentUser;
 import com.fitbridge.api.common.DateRange;
 import com.fitbridge.api.common.LoginUser;
 import com.fitbridge.api.rules.Rules;
-import com.fitbridge.api.workouts.SavedSession;
 import com.fitbridge.api.workouts.SavedSessions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -69,7 +68,7 @@ class ReportsController {
     private ReportResponse report(LoginUser user, List<DateRange> periods, boolean monthly) {
         DateRange all = new DateRange(periods.getFirst().start(), periods.getLast().end());
         return ReportResponse.of(periods,
-                sessions.between(user.id(), all).stream().map(SavedSession::toWorkoutSession).toList(),
+                sessions.workoutsBetween(user.id(), all),
                 rules.load(user.id()), monthly);
     }
 }

@@ -3,10 +3,13 @@ package com.fitbridge.api.reports;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import com.fitbridge.api.common.DateRange;
 import com.fitbridge.api.reports.ReportResponse.ReportDay;
@@ -38,9 +41,15 @@ record MonthlyProgress(
 
     private static List<ReportDay> cumulative(DateRange month, List<WorkoutSession> saved) {
         List<WorkoutSession> sessions = SessionGroups.within(month, saved);
-        return month.start().datesUntil(month.end().plusDays(1))
-                .map(date -> ReportDay.of(date, SessionGroups.within(new DateRange(month.start(), date), sessions)))
-                .toList();
+        Set<LocalDate> workoutDays = sessions.stream().map(WorkoutSession::date).collect(Collectors.toSet());
+        List<ReportDay> result = new ArrayList<>();
+        for (LocalDate date = month.start(); !date.isAfter(month.end()); date = date.plusDays(1)) {
+            // 기록이 없는 날은 전날까지의 합계와 같으므로 다시 더하지 않는다.
+            result.add(result.isEmpty() || workoutDays.contains(date)
+                    ? ReportDay.of(date, SessionGroups.within(new DateRange(month.start(), date), sessions))
+                    : result.getLast().on(date));
+        }
+        return List.copyOf(result);
     }
 
     /** 이번 달에 한 날이 많은 종목부터, 같으면 볼륨이 큰 종목부터 고른다. */

@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.fitbridge.parser.WorkoutSession;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -55,10 +54,6 @@ public class SavedSession {
 
     public int version() {
         return version;
-    }
-
-    public WorkoutSession toWorkoutSession() {
-        return content().toWorkoutSession(workoutDate, sequence);
     }
 
     public SessionContent content() {

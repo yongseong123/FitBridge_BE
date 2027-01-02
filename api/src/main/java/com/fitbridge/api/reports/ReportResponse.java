@@ -63,6 +63,10 @@ record ReportResponse(
 
     record ReportDay(LocalDate date, int successfulSets, int successfulReps, BigDecimal volumeKg) {
 
+        ReportDay on(LocalDate other) {
+            return new ReportDay(other, successfulSets, successfulReps, volumeKg);
+        }
+
         static ReportDay of(LocalDate date, List<WorkoutSession> sessions) {
             WorkoutSummary summary = WorkoutSummary.of(sessions);
             return new ReportDay(date, summary.successfulSets(), summary.successfulReps(), summary.volumeKg());

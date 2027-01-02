@@ -19,6 +19,19 @@ interface SavedSessionRepository extends Repository<SavedSession, Long> {
             order by s.workoutDate, s.sequence""")
     List<SavedSession> findBetween(long userId, LocalDate start, LocalDate end);
 
+    /**
+     * 통계는 기록을 고치지 않고 합계만 내므로 엔티티를 만들지 않고 필요한 열만 한 번에 읽는다.
+     * 여섯 달이면 세트가 수천 개라, 엔티티로 읽으면 서버 CPU의 많은 부분을 여기에 쓴다.
+     */
+    @Query("""
+            select new com.fitbridge.api.workouts.SavedSetRow(s.id, s.workoutDate, s.sequence,
+                e.id, e.originalName, e.standardName, t.outcome, t.reps, t.durationSeconds, t.distanceMeters,
+                t.weightValue, t.weightUnit, t.warmup)
+            from SavedSession s left join s.exercises e left join e.sets t
+            where s.userId = :userId and s.workoutDate between :start and :end
+            order by s.workoutDate, s.sequence, e.position, t.position""")
+    List<SavedSetRow> findRowsBetween(long userId, LocalDate start, LocalDate end);
+
     @Query("""
             select s from SavedSession s left join fetch s.exercises
             where s.userId = :userId and s.workoutDate in :dates
