@@ -39,6 +39,6 @@ public class SavedSessions {
     }
 
     public Optional<SavedSession> find(long userId, long sessionId) {
-        return repository.findByIdAndUserId(sessionId, userId);
+        return repository.findByIdAndUserId(sessionId, userId).map(session -> withSets(List.of(session)).getFirst());
     }
 }

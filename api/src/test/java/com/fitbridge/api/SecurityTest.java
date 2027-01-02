@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 
 import javax.crypto.spec.SecretKeySpec;
 
@@ -121,7 +122,7 @@ class SecurityTest extends ApiTest {
                 }
             }
         }
-        assertThat(checked).hasSize(14);
+        assertThat(checked).hasSize(17);
     }
 
     @Test
@@ -142,6 +143,13 @@ class SecurityTest extends ApiTest {
         expectNotFound(send(other, put("/api/v1/rules/" + ruleId), Map.of("choice", "풀업", "version", 0)));
         expectNotFound(commit(other, Map.of(), List.of(update("memo-1:1", sessionId, 0)),
                 "2026-12-21\n벤치프레스 100kg 1회"));
+
+        Map<String, Object> edit = Map.of("expectedVersion", 0, "exercises", List.of(Map.of("position", 1, "sets", List.of(
+                Map.of("outcome", "SUCCESS", "reps", 1, "warmup", false)))));
+        String query = "?expectedVersion=0&requestId=" + UUID.randomUUID();
+        expectNotFound(send(other, put("/api/v1/workouts/" + sessionId + query), edit));
+        expectNotFound(send(other, post("/api/v1/workouts/" + sessionId + "/preview"), edit));
+        expectNotFound(call(other, delete("/api/v1/workouts/" + sessionId + query)));
 
         assertThat(workouts(other)).isEmpty();
         assertThat(read(call(other, get("/api/v1/imports"))).get("imports")).isEmpty();

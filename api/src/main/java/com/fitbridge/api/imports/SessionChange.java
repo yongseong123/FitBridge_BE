@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import com.fitbridge.api.workouts.SavedSession;
@@ -19,13 +20,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param matchedSessionId   짝이 되는 저장된 기록. 고를 수 없으면 {@code null}
  * @param existingSessionIds 그 날짜에 저장된 모든 기록. 새 기록으로 저장할 때 {@code expectedSessionIds}로 돌려준다
  * @param candidates         고칠 수 있는 기록과 각각의 차이
+ * @param deletedBefore      저장된 기록과 짝이 없는데, 종목이 겹치는 그 날짜의 기록을 직접 지운 적이 있는지
  */
 record SessionChange(
         String sessionKey,
         Status status,
         @Schema(nullable = true) Long matchedSessionId,
         List<Long> existingSessionIds,
-        List<Candidate> candidates) {
+        List<Candidate> candidates,
+        boolean deletedBefore) {
 
     enum Status {
         /** 짝이 될 기록이 없음 */
@@ -38,25 +41,37 @@ record SessionChange(
         CONFLICT
     }
 
-    record Candidate(long sessionId, int version, int sequence, List<SessionDifference> differences) {
+    /** @param edited 메모로 저장한 뒤 직접 고친 기록인지. 고치면 직접 고친 내용이 메모의 내용으로 바뀐다 */
+    record Candidate(
+            long sessionId, int version, int sequence, List<SessionDifference> differences, boolean edited) {
 
-        static Candidate of(SavedSession saved, SessionContent memo) {
-            return new Candidate(saved.id(), saved.version(), saved.sequence(), saved.content().differencesFrom(memo));
+        static Candidate of(SavedSession saved, SessionContent memo, Set<Long> edited) {
+            return new Candidate(saved.id(), saved.version(), saved.sequence(), saved.content().differencesFrom(memo),
+                    edited.contains(saved.id()));
         }
     }
 
-    /** 메모의 기록 순서대로 돌려준다. */
-    static List<SessionChange> compare(List<WorkoutSession> sessions, List<SavedSession> saved) {
+    /**
+     * 메모의 기록 순서대로 돌려준다.
+     *
+     * @param edited  직접 고친 기록
+     * @param deleted 직접 지우고 다시 저장하지 않은 기록의 내용
+     */
+    static List<SessionChange> compare(
+            List<WorkoutSession> sessions, List<SavedSession> saved, Set<Long> edited,
+            Map<LocalDate, List<SessionContent>> deleted) {
         Map<LocalDate, List<WorkoutSession>> byDate = new TreeMap<>();
         sessions.forEach(session -> byDate.computeIfAbsent(session.date(), date -> new ArrayList<>()).add(session));
         Map<String, SessionChange> changes = new HashMap<>();
         byDate.forEach((date, day) ->
-                compareDay(day, saved.stream().filter(session -> session.date().equals(date)).toList(), changes));
+                compareDay(day, saved.stream().filter(session -> session.date().equals(date)).toList(), edited,
+                        deleted.getOrDefault(date, List.of()), changes));
         return sessions.stream().map(session -> changes.get(session.key())).toList();
     }
 
     private static void compareDay(
-            List<WorkoutSession> sessions, List<SavedSession> saved, Map<String, SessionChange> changes) {
+            List<WorkoutSession> sessions, List<SavedSession> saved, Set<Long> edited,
+            List<SessionContent> deleted, Map<String, SessionChange> changes) {
         List<Long> existing = saved.stream().map(SavedSession::id).toList();
         List<SavedSession> left = new ArrayList<>(saved);
         List<WorkoutSession> different = new ArrayList<>();
@@ -70,7 +85,7 @@ record SessionChange(
             }
             left.remove(same);
             changes.put(session.key(), new SessionChange(
-                    session.key(), Status.SAME, same.id(), existing, List.of(Candidate.of(same, memo))));
+                    session.key(), Status.SAME, same.id(), existing, List.of(Candidate.of(same, memo, edited)), false));
         }
         for (WorkoutSession session : different) {
             SessionContent memo = SessionContent.of(session);
@@ -79,7 +94,8 @@ record SessionChange(
             Status status = left.isEmpty() ? Status.NEW : matched ? Status.CHANGED : Status.CONFLICT;
             changes.put(session.key(), new SessionChange(session.key(), status,
                     matched ? left.getFirst().id() : null, existing,
-                    left.stream().map(candidate -> Candidate.of(candidate, memo)).toList()));
+                    left.stream().map(candidate -> Candidate.of(candidate, memo, edited)).toList(),
+                    status != Status.CHANGED && deleted.stream().anyMatch(content -> content.sharesExercise(memo))));
         }
     }
 }

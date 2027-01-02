@@ -55,20 +55,20 @@ class ImportsController {
     }
 
     @GetMapping(path = "/api/v1/imports", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "getImports", summary = "최근 가져오기 50건")
+    @Operation(operationId = "getImports", summary = "최근에 가져오거나 직접 고치고 지운 것 50건")
     ImportsResponse list(@CurrentUser LoginUser user) {
         return imports.latest(user.id());
     }
 
     @GetMapping(path = "/api/v1/imports/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "getImport", summary = "가져오기의 변경과 취소할 수 있는지")
+    @Operation(operationId = "getImport", summary = "이력 하나의 변경과 취소할 수 있는지")
     ImportResponse find(@CurrentUser LoginUser user, @PathVariable long id) {
         return imports.find(user.id(), id);
     }
 
     @DeleteMapping("/api/v1/imports/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "undoImport", summary = "가져오기를 취소해 기록을 이전으로 되돌린다.")
+    @Operation(operationId = "undoImport", summary = "가져오기나 직접 고치고 지운 것을 취소해 기록을 이전으로 되돌린다.")
     void undo(@CurrentUser LoginUser user, @PathVariable long id) {
         imports.undo(user.id(), id);
     }

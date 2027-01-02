@@ -95,6 +95,30 @@ class SchemaTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}, 이전 내용 {1}")
+    @CsvSource({"CREATED, {}", "UPDATED,", "DELETED,", "MOVED, {}"})
+    @DisplayName("되돌릴 수 없는 변경은 이력에 남기지 않는다")
+    void rejectsInvalidChange(String type, String previous) {
+        jdbc.sql("""
+                insert into import_batches (user_id, request_id, request_hash, kind)
+                values (?, uuid_to_bin(uuid()), repeat('a', 64), 'EDIT')""").param(userId).update();
+        long batchId = lastId();
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                insert into import_changes (import_batch_id, workout_date, change_type, source_key, previous_session)
+                values (?, '2026-12-21', ?, 'session:1', ?)""").params(batchId, type, previous).update())
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    @DisplayName("메모를 가져왔으면 해석기 버전이 있어야 한다")
+    void requiresParserVersionForImport() {
+        assertThatThrownBy(() -> jdbc.sql("""
+                insert into import_batches (user_id, request_id, request_hash)
+                values (?, uuid_to_bin(uuid()), repeat('a', 64))""").param(userId).update())
+                .isInstanceOf(DataAccessException.class);
+    }
+
     private void saveSet(Integer reps, Integer seconds, String weight, String unit) {
         jdbc.sql("""
                 insert into workout_sets

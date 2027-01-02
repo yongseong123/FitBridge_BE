@@ -96,9 +96,7 @@ class CommitService {
 
     private Optional<CommitResult> replay(long userId, CommitRequest request, String hash) {
         return history.findByRequest(userId, request.requestId()).map(batch -> {
-            if (!batch.requestHash().equals(hash)) {
-                throw ApiException.conflict("REQUEST_ID_REUSED", "같은 요청 구분값으로 다른 내용을 보냈습니다.");
-            }
+            batch.requireSameRequest(hash);
             return new CommitResult(response(userId, batch), true);
         });
     }
@@ -168,7 +166,7 @@ class CommitService {
             } else {
                 SavedSession target = target(saved.get(session.date()), decision).orElseThrow();
                 SessionContent before = target.content();
-                replaced.put(target.id(), requireWithinLimit(before.updatedBy(content)));
+                replaced.put(target.id(), before.updatedBy(content).requireWithinLimit());
                 previous.put(target.id(), json.writeValueAsString(before));
             }
         }
@@ -183,21 +181,13 @@ class CommitService {
         }).toList());
     }
 
-    /** 메모에 없는 종목을 남기므로 고칠 때마다 기록이 커질 수 있다. */
-    private static SessionContent requireWithinLimit(SessionContent content) {
-        if (content.countSets() > WorkoutMemoParser.MAX_SETS) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "TOO_MANY_SETS",
-                    "한 기록의 세트가 " + WorkoutMemoParser.MAX_SETS + "개를 넘습니다.");
-        }
-        return content;
-    }
-
     /** 저장된 기록과 똑같은 기록을 한 번 더 만들지 않는다. */
     private static void rejectSaved(
             List<Decision> decisions, List<WorkoutSession> found, Map<LocalDate, List<SavedSession>> saved) {
         Set<String> created = decisions.stream().filter(decision -> decision.action() == Action.CREATE)
                 .map(Decision::sessionKey).collect(Collectors.toSet());
-        boolean exists = SessionChange.compare(found, saved.values().stream().flatMap(List::stream).toList()).stream()
+        boolean exists = SessionChange.compare(
+                        found, saved.values().stream().flatMap(List::stream).toList(), Set.of(), Map.of()).stream()
                 .anyMatch(change -> change.status() == SessionChange.Status.SAME && created.contains(change.sessionKey()));
         if (exists) {
             throw ApiException.conflict("ALREADY_SAVED", "이미 저장한 기록입니다.");

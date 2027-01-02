@@ -26,6 +26,11 @@ public record SetContent(
                 weight == null ? null : weight.value(), weight == null ? null : weight.unit(), set.warmup());
     }
 
+    WorkoutSet toWorkoutSet() {
+        return new WorkoutSet(0, outcome, reps, durationSeconds, distanceMeters,
+                weight == null ? null : new Weight(weight, unit), warmup, null);
+    }
+
     /** 60.000은 60으로, 100은 1E+2가 아닌 100으로 남긴다. */
     private static BigDecimal withoutTrailingZeros(BigDecimal value) {
         BigDecimal stripped = value.stripTrailingZeros();

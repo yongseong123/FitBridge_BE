@@ -70,6 +70,20 @@ public class SessionWriter {
         return created;
     }
 
+    /**
+     * 지운 기록을 앞선 변경의 이력과 이어지도록 같은 번호로 다시 만든다.
+     *
+     * @param version 지우기 전에 본 화면이 그대로 고치지 못하도록 지우기 전보다 큰 값을 넣는다
+     */
+    public void restore(long userId, long id, int version, NewSession session) {
+        jdbc.sql("""
+                insert into workout_sessions (id, user_id, workout_date, sequence_no, version)
+                values (:id, :userId, :date, :sequence, :version)
+                """).param("id", id).param("userId", userId).param("date", session.date())
+                .param("sequence", session.sequence()).param("version", version).update();
+        addExercises(Map.of(id, session.content()));
+    }
+
     private record Day(LocalDate date, int sequence) {
     }
 

@@ -1,10 +1,15 @@
 package com.fitbridge.api.workouts;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import com.fitbridge.api.common.ApiException;
+import com.fitbridge.parser.Exercise;
+import com.fitbridge.parser.WorkoutMemoParser;
 import com.fitbridge.parser.WorkoutSession;
+import org.springframework.http.HttpStatus;
 
 /** 운동 기록 하나의 종목과 세트. 저장, 비교, 고치기 전 내용의 보관에 같은 형태를 쓴다. */
 public record SessionContent(List<ExerciseContent> exercises) {
@@ -58,8 +63,21 @@ public record SessionContent(List<ExerciseContent> exercises) {
         return result;
     }
 
-    public int countSets() {
-        return exercises.stream().mapToInt(exercise -> exercise.sets().size()).sum();
+    /** 메모에 없는 종목을 남기거나 세트를 더하므로 고칠 때마다 기록이 커질 수 있다. */
+    public SessionContent requireWithinLimit() {
+        if (exercises.stream().mapToInt(exercise -> exercise.sets().size()).sum() > WorkoutMemoParser.MAX_SETS) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "TOO_MANY_SETS",
+                    "한 기록의 세트가 " + WorkoutMemoParser.MAX_SETS + "개를 넘습니다.");
+        }
+        return this;
+    }
+
+    /** 미리보기와 같은 규칙으로 합계를 내도록 {@code parser}의 형태로 바꾼다. 합계에 쓰지 않는 줄 번호와 근거는 비워 둔다. */
+    public WorkoutSession toWorkoutSession(LocalDate date, int sequence) {
+        return new WorkoutSession(null, date, sequence, exercises.stream()
+                .map(exercise -> new Exercise(null, exercise.name(), exercise.standardName(), null,
+                        exercise.sets().stream().map(SetContent::toWorkoutSet).toList()))
+                .toList());
     }
 
     List<Integer> unmatched(int[] matches) {

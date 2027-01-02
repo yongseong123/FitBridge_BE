@@ -16,11 +16,11 @@ record CommitResponse(long importId, UUID requestId, Status status, Instant crea
     static CommitResponse of(Batch batch, List<Change> changes) {
         return new CommitResponse(batch.id(), batch.requestId(), batch.status(), batch.createdAt(),
                 changes.stream()
-                        .map(change -> new CommittedChange(change.sessionKey(), change.type(), change.sessionId()))
+                        .map(change -> new CommittedChange(change.sessionKey(), change.type(), change.currentSessionId()))
                         .toList());
     }
 
-    /** @param sessionId 저장한 뒤 취소해서 기록이 없으면 {@code null} */
+    /** @param sessionId 저장한 뒤 취소하거나 지워서 기록이 없으면 {@code null} */
     record CommittedChange(String sessionKey, ChangeType changeType, @Schema(nullable = true) Long sessionId) {
     }
 }
