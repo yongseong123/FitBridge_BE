@@ -32,8 +32,6 @@ import com.fitbridge.parser.WorkoutMemoParser;
 import com.fitbridge.parser.WorkoutSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -51,10 +49,10 @@ class CommitService {
     private final SessionWriter writer;
     private final ImportHistory history;
     private final JsonMapper json;
-    private final TransactionTemplate transaction;
+    private final WriteTransaction transaction;
 
     CommitService(MemoInterpreter interpreter, Rules rules, Users users, SavedSessions sessions,
-            SessionWriter writer, ImportHistory history, JsonMapper json, PlatformTransactionManager transactions) {
+            SessionWriter writer, ImportHistory history, JsonMapper json, WriteTransaction transaction) {
         this.interpreter = interpreter;
         this.rules = rules;
         this.users = users;
@@ -62,7 +60,7 @@ class CommitService {
         this.writer = writer;
         this.history = history;
         this.json = json;
-        this.transaction = new TransactionTemplate(transactions);
+        this.transaction = transaction;
     }
 
     /** @param replayed 이미 처리한 요청이라 앞의 결과를 돌려줬는지 */

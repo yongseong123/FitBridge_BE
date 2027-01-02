@@ -42,10 +42,12 @@ class ImportService {
     private final SessionWriter writer;
     private final ImportHistory history;
     private final JsonMapper json;
-    private final TransactionTemplate transaction;
+    private final TransactionTemplate reading;
+    private final WriteTransaction writing;
 
     ImportService(MemoInterpreter interpreter, Rules rules, Users users, SavedSessions sessions,
-            SessionWriter writer, ImportHistory history, JsonMapper json, PlatformTransactionManager transactions) {
+            SessionWriter writer, ImportHistory history, JsonMapper json, PlatformTransactionManager transactions,
+            WriteTransaction writing) {
         this.interpreter = interpreter;
         this.rules = rules;
         this.users = users;
@@ -53,7 +55,8 @@ class ImportService {
         this.writer = writer;
         this.history = history;
         this.json = json;
-        this.transaction = new TransactionTemplate(transactions);
+        this.reading = new TransactionTemplate(transactions);
+        this.writing = writing;
     }
 
     /** @param userId 로그인하지 않았으면 비어 있다 */
@@ -67,7 +70,7 @@ class ImportService {
 
     private List<SessionChange> compare(long userId, List<WorkoutSession> found) {
         Set<LocalDate> dates = found.stream().map(WorkoutSession::date).collect(Collectors.toSet());
-        return transaction.execute(status -> {
+        return reading.execute(status -> {
             List<SavedSession> saved = sessions.onDates(userId, dates);
             return SessionChange.compare(found, saved, history.edited(userId, dates), deleted(userId, dates, saved));
         });
@@ -92,14 +95,14 @@ class ImportService {
     }
 
     ImportResponse find(long userId, long importId) {
-        return transaction.execute(status -> {
+        return reading.execute(status -> {
             Batch batch = history.find(userId, importId).orElseThrow(ApiException::notFound);
             return ImportResponse.of(batch, history.changes(userId, importId));
         });
     }
 
     void undo(long userId, long importId) {
-        transaction.executeWithoutResult(status -> {
+        writing.executeWithoutResult(status -> {
             users.lock(userId);
             Batch batch = history.find(userId, importId).orElseThrow(ApiException::notFound);
             if (batch.status() == Status.UNDONE) {

@@ -338,6 +338,33 @@ class EditTest extends ApiTest {
         assertThat(statuses).containsExactlyInAnyOrder(204, 409, 409, 409);
     }
 
+    /** 번호가 이웃한 기록을 바꿀 때 서로의 자리를 잠가, 한쪽이 교착 상태로 취소되고 500을 받은 적이 있다. */
+    @Test
+    @DisplayName("서로 다른 사용자가 동시에 저장하고, 고치고, 되돌리고, 지워도 서로 막지 않는다")
+    void usersDoNotBlockEachOther() throws Exception {
+        List<Callable<List<Integer>>> users = Stream.generate(this::newUser).limit(8).<Callable<List<Integer>>>map(userId -> () -> {
+            List<Integer> statuses = new ArrayList<>();
+            save(userId, Map.of(), MEMO);
+            for (int i = 1; i <= 15; i++) {
+                statuses.add(edit(userId, workouts(userId).get(0), List.of(exercise(1, set("SUCCESS", i, 100, "KG"))))
+                        .andReturn().getResponse().getStatus());
+                statuses.add(undo(userId, importId(imports(userId).get(0))).andReturn().getResponse().getStatus());
+            }
+            statuses.add(remove(userId, workouts(userId).get(0)).andReturn().getResponse().getStatus());
+            statuses.add(undo(userId, importId(imports(userId).get(0))).andReturn().getResponse().getStatus());
+            return statuses;
+        }).toList();
+
+        List<Integer> statuses = new ArrayList<>();
+        try (var executor = Executors.newFixedThreadPool(users.size())) {
+            for (var result : executor.invokeAll(users)) {
+                statuses.addAll(result.get());
+            }
+        }
+
+        assertThat(statuses).hasSize(8 * 32).containsOnly(204);
+    }
+
     // ---- 메모를 다시 가져올 때
 
     @Test

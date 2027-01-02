@@ -39,20 +39,22 @@ class SessionEditor {
     private final SessionWriter writer;
     private final ImportHistory history;
     private final JsonMapper json;
-    private final TransactionTemplate transaction;
+    private final TransactionTemplate reading;
+    private final WriteTransaction writing;
 
     SessionEditor(Users users, SavedSessions sessions, SessionWriter writer, ImportHistory history, JsonMapper json,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions, WriteTransaction writing) {
         this.users = users;
         this.sessions = sessions;
         this.writer = writer;
         this.history = history;
         this.json = json;
-        this.transaction = new TransactionTemplate(transactions);
+        this.reading = new TransactionTemplate(transactions);
+        this.writing = writing;
     }
 
     EditPreview preview(long userId, long sessionId, EditRequest request) {
-        return transaction.execute(status -> {
+        return reading.execute(status -> {
             SavedSession session = find(userId, sessionId, request.expectedVersion());
             return new EditPreview(totals(session, session.content()), totals(session, edit(session.content(), request)));
         });
@@ -93,7 +95,7 @@ class SessionEditor {
     /** 응답을 받지 못해 같은 요청을 다시 보냈으면 처리하지 않고 끝낸다. */
     private void once(long userId, UUID requestId, Kind kind, List<?> request, Edit edit) {
         String hash = Sha256.hex(json.writeValueAsBytes(List.of(kind, request)));
-        transaction.executeWithoutResult(status -> {
+        writing.executeWithoutResult(status -> {
             users.lock(userId);
             Optional<Batch> earlier = history.findByRequest(userId, requestId);
             if (earlier.isPresent()) {
